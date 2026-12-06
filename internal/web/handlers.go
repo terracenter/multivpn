@@ -4,6 +4,7 @@
 package web
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -145,26 +146,7 @@ func (s *Server) handleVPNUp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Obtener rutas estáticas asociadas
-	dbRoutes, _ := s.store.GetRoutes(target.ID, "")
-	var routeCIDRs []string
-	for _, r := range dbRoutes {
-		routeCIDRs = append(routeCIDRs, r.Route)
-	}
-
-	// Si es salida, resolver dominios en paralelo
-	var targets models.ResolvedTargets
-	if target.IsSalida {
-		dbDomains, _ := s.store.GetDomains(target.ID, "")
-		var domainList []string
-		for _, d := range dbDomains {
-			domainList = append(domainList, d.Domain)
-		}
-		isDual := network.IsHostDualStack()
-		targets = network.ResolveDomainsParallel(domainList, 3*time.Second, isDual)
-	}
-
-	_ = s.netMgr.Up(*target, routeCIDRs, targets)
+	setNotice(target, s.bringUp(*target))
 
 	// Refrescar estado para la tarjeta
 	active, _ := s.netMgr.IsConnectionActive(target.Name)
@@ -183,7 +165,7 @@ func (s *Server) handleVPNDown(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = s.netMgr.Down(name)
+	downErr := s.netMgr.Down(name)
 
 	conns, _ := s.store.GetConnections()
 	var target *models.Connection
@@ -195,6 +177,7 @@ func (s *Server) handleVPNDown(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if target != nil {
+		setNotice(target, downErr)
 		target.IsActive, _ = s.netMgr.IsConnectionActive(target.Name)
 		target.HasDefaultGateway, _ = s.netMgr.HasDefaultGatewayRisk(target.Name)
 		_ = s.templates["vpn_card"].ExecuteTemplate(w, "vpn_card", target)
@@ -239,38 +222,27 @@ func (s *Server) handleVPNShieldAll(w http.ResponseWriter, r *http.Request) {
 // handleVPNUpAll conecta todas las VPNs
 func (s *Server) handleVPNUpAll(w http.ResponseWriter, r *http.Request) {
 	conns, _ := s.store.GetConnections()
+	notices := map[string]error{}
 	for _, c := range conns {
-		dbRoutes, _ := s.store.GetRoutes(c.ID, "")
-		var routeCIDRs []string
-		for _, rt := range dbRoutes {
-			routeCIDRs = append(routeCIDRs, rt.Route)
+		if err := s.bringUp(c); err != nil {
+			notices[c.Name] = err
 		}
-
-		var targets models.ResolvedTargets
-		if c.IsSalida {
-			dbDomains, _ := s.store.GetDomains(c.ID, "")
-			var doms []string
-			for _, d := range dbDomains {
-				doms = append(doms, d.Domain)
-			}
-			isDual := network.IsHostDualStack()
-			targets = network.ResolveDomainsParallel(doms, 3*time.Second, isDual)
-		}
-
-		_ = s.netMgr.Up(c, routeCIDRs, targets)
 	}
 
 	// Devolver el fragmento de dashboard actualizado
-	s.renderDashboardFragment(w)
+	s.renderDashboardFragment(w, notices)
 }
 
 // handleVPNDownAll desconecta todas las VPNs
 func (s *Server) handleVPNDownAll(w http.ResponseWriter, r *http.Request) {
 	conns, _ := s.store.GetConnections()
+	notices := map[string]error{}
 	for _, c := range conns {
-		_ = s.netMgr.Down(c.Name)
+		if err := s.netMgr.Down(c.Name); err != nil {
+			notices[c.Name] = err
+		}
 	}
-	s.renderDashboardFragment(w)
+	s.renderDashboardFragment(w, notices)
 }
 
 // handleVPNScan detecta conexiones en NetworkManager y las sincroniza en SQLite
@@ -288,7 +260,7 @@ func (s *Server) handleVPNScan(w http.ResponseWriter, r *http.Request) {
 			_ = s.netMgr.ShieldConnection(d.Name)
 		}
 	}
-	s.renderDashboardFragment(w)
+	s.renderDashboardFragment(w, nil)
 }
 
 // handleVPNDelete elimina una VPN directamente (y opcionalmente en NetworkManager)
@@ -325,7 +297,7 @@ func (s *Server) handleVPNDelete(w http.ResponseWriter, r *http.Request) {
 		_ = s.netMgr.DeleteConnectionProfile(connName)
 	}
 
-	s.renderDashboardFragment(w)
+	s.renderDashboardFragment(w, nil)
 }
 
 // handleVPNReassign reasigna rutas y dominios de una VPN a otra y luego elimina la VPN de origen
@@ -362,7 +334,7 @@ func (s *Server) handleVPNReassign(w http.ResponseWriter, r *http.Request) {
 		_ = s.netMgr.DeleteConnectionProfile(connName)
 	}
 
-	s.renderDashboardFragment(w)
+	s.renderDashboardFragment(w, nil)
 }
 
 // handleVPNItem maneja operaciones sobre /api/vpns/{id}
@@ -389,14 +361,14 @@ func (s *Server) handleVPNItem(w http.ResponseWriter, r *http.Request) {
 		if deleteNM && connName != "" {
 			_ = s.netMgr.DeleteConnectionProfile(connName)
 		}
-		s.renderDashboardFragment(w)
+		s.renderDashboardFragment(w, nil)
 		return
 	}
 
 	http.Error(w, "Método no soportado", http.StatusMethodNotAllowed)
 }
 
-func (s *Server) renderDashboardFragment(w http.ResponseWriter) {
+func (s *Server) renderDashboardFragment(w http.ResponseWriter, notices map[string]error) {
 	conns, _ := s.store.GetConnections()
 	stats, _ := s.store.GetStats()
 	for i := range conns {
@@ -404,6 +376,7 @@ func (s *Server) renderDashboardFragment(w http.ResponseWriter) {
 		hasRisk, _ := s.netMgr.HasDefaultGatewayRisk(conns[i].Name)
 		conns[i].IsActive = active
 		conns[i].HasDefaultGateway = hasRisk
+		setNotice(&conns[i], notices[conns[i].Name])
 		if active {
 			stats.ActiveVPNs++
 		}
@@ -605,4 +578,34 @@ func (s *Server) handleSearchQuick(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = s.templates["search_quick"].ExecuteTemplate(w, "search_quick", pageData{SearchResults: results})
+}
+
+// bringUp reúne rutas y dominios de la VPN y la levanta. Devuelve el error real de Up.
+func (s *Server) bringUp(c models.Connection) error {
+	dbRoutes, _ := s.store.GetRoutes(c.ID, "")
+	var routeCIDRs []string
+	for _, rt := range dbRoutes {
+		routeCIDRs = append(routeCIDRs, rt.Route)
+	}
+
+	var targets models.ResolvedTargets
+	if c.IsSalida {
+		dbDomains, _ := s.store.GetDomains(c.ID, "")
+		var doms []string
+		for _, d := range dbDomains {
+			doms = append(doms, d.Domain)
+		}
+		targets = network.ResolveDomainsParallel(doms, 3*time.Second, network.IsHostDualStack())
+	}
+	return s.netMgr.Up(c, routeCIDRs, targets)
+}
+
+// setNotice traslada el resultado de una operación a la tarjeta: aviso (WarnError) o error.
+func setNotice(c *models.Connection, err error) {
+	if err == nil {
+		return
+	}
+	c.Notice = err.Error()
+	var w *network.WarnError
+	c.NoticeIsError = !errors.As(err, &w)
 }

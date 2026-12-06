@@ -14,6 +14,8 @@ type Connection struct {
 	HasDefaultGateway bool   `json:"has_default_gateway"` // true si tiene riesgo de fuga (never-default=no)
 	RouteCount        int    `json:"route_count"`
 	DomainCount       int    `json:"domain_count"`
+	Notice            string `json:"-"` // Aviso o error de la última acción (no se persiste)
+	NoticeIsError     bool   `json:"-"`
 }
 
 // Route representa una ruta estática (IP/CIDR) asociada a una VPN
