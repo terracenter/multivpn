@@ -116,17 +116,32 @@ func (m *LinuxManager) hasIPv6Support(connName string) bool {
 	return true
 }
 
-// applyBlackholeIPv6 aplica rutas 'unreachable' a IPs IPv6 para forzar a las aplicaciones a usar IPv4 (Blindaje Anti-Fugas)
-func (m *LinuxManager) applyBlackholeIPv6(connName string, ips []string) {
+// WarnError indica que la VPN se levantó, pero una parte no crítica no se pudo aplicar
+// (por ejemplo, el blindaje anti-fugas IPv6 sin permisos de root).
+type WarnError struct{ Msg string }
+
+func (e *WarnError) Error() string { return e.Msg }
+
+// route6Unreachable ejecuta 'ip -6 route <verbo> <ip>/128 type unreachable'.
+// Primero sin privilegios y luego con 'sudo -n' (nunca pide contraseña, falla de inmediato).
+func route6Unreachable(verb, ip string) error {
+	args := []string{"-6", "route", verb, ip + "/128", "type", "unreachable"}
+	if err := exec.Command("ip", args...).Run(); err == nil {
+		return nil
+	}
+	return exec.Command("sudo", append([]string{"-n", "ip"}, args...)...).Run()
+}
+
+// applyBlackholeIPv6 aplica rutas 'unreachable' a IPs IPv6 para forzar a las aplicaciones a usar IPv4 (Blindaje Anti-Fugas).
+// Devuelve las IPs que no se pudieron blindar. No retiene el mutex durante la ejecución de comandos.
+func (m *LinuxManager) applyBlackholeIPv6(connName string, ips []string) (failed []string) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	old := m.blackholes[connName]
+	m.mu.Unlock()
 
 	// Limpiar registros previos si los hubiera
-	if old, exists := m.blackholes[connName]; exists {
-		for _, ip := range old {
-			_ = exec.Command("ip", "-6", "route", "del", ip+"/128", "type", "unreachable").Run()
-			_ = exec.Command("sudo", "ip", "-6", "route", "del", ip+"/128", "type", "unreachable").Run()
-		}
+	for _, ip := range old {
+		_ = route6Unreachable("del", ip)
 	}
 
 	var applied []string
@@ -135,26 +150,28 @@ func (m *LinuxManager) applyBlackholeIPv6(connName string, ips []string) {
 		if ip == "" {
 			continue
 		}
-		cmd := exec.Command("ip", "-6", "route", "replace", ip+"/128", "type", "unreachable")
-		if err := cmd.Run(); err != nil {
-			_ = exec.Command("sudo", "ip", "-6", "route", "replace", ip+"/128", "type", "unreachable").Run()
+		if err := route6Unreachable("replace", ip); err != nil {
+			failed = append(failed, ip)
+			continue
 		}
 		applied = append(applied, ip)
 	}
+
+	m.mu.Lock()
 	m.blackholes[connName] = applied
+	m.mu.Unlock()
+	return failed
 }
 
 // clearBlackholeIPv6 elimina las rutas unreachable registradas para la conexión
 func (m *LinuxManager) clearBlackholeIPv6(connName string) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	ips := m.blackholes[connName]
+	delete(m.blackholes, connName)
+	m.mu.Unlock()
 
-	if ips, exists := m.blackholes[connName]; exists {
-		for _, ip := range ips {
-			_ = exec.Command("ip", "-6", "route", "del", ip+"/128", "type", "unreachable").Run()
-			_ = exec.Command("sudo", "ip", "-6", "route", "del", ip+"/128", "type", "unreachable").Run()
-		}
-		delete(m.blackholes, connName)
+	for _, ip := range ips {
+		_ = route6Unreachable("del", ip)
 	}
 }
 
@@ -184,6 +201,7 @@ func (m *LinuxManager) Up(conn models.Connection, routes []string, targets model
 		}
 	}
 
+	var blackholeFailed []string
 	isDual := IsHostDualStack()
 	vpnHasIPv6 := m.hasIPv6Support(conn.Name)
 
@@ -217,7 +235,7 @@ func (m *LinuxManager) Up(conn models.Connection, routes []string, targets model
 			"ipv6.gateway", "",
 		)
 		if len(targets.IPv6) > 0 {
-			m.applyBlackholeIPv6(conn.Name, targets.IPv6)
+			blackholeFailed = m.applyBlackholeIPv6(conn.Name, targets.IPv6)
 		}
 	} else {
 		// Host solo IPv4
@@ -244,6 +262,10 @@ func (m *LinuxManager) Up(conn models.Connection, routes []string, targets model
 	upCmd := exec.Command("nmcli", "connection", "up", conn.Name)
 	if out, err := upCmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("error levantando conexión '%s': %s (%w)", conn.Name, strings.TrimSpace(string(out)), err)
+	}
+
+	if len(blackholeFailed) > 0 {
+		return &WarnError{Msg: fmt.Sprintf("VPN activa, pero el blindaje IPv6 no se aplicó a %d IP(s): requiere permisos (sudoers sin contraseña para 'ip -6 route'). Ver README.", len(blackholeFailed))}
 	}
 
 	return nil
