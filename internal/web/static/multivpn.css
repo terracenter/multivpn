@@ -1,0 +1,31 @@
+/* Estilos complementarios y micro-animaciones (Estándar SGE) */
+[x-cloak] { 
+  display: none !important; 
+}
+
+/* Scrollbar estilizada oscura */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #020617;
+}
+::-webkit-scrollbar-thumb {
+  background: #1e293b;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
+/* Indicador de carga HTMX */
+.htmx-indicator {
+  display: none;
+}
+.htmx-request .htmx-indicator {
+  display: inline-flex;
+}
+.htmx-request.htmx-indicator {
+  display: inline-flex;
+}

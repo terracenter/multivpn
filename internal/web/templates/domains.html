@@ -1,0 +1,287 @@
+{{define "content"}}
+<div class="space-y-6" x-data="{
+  showCreateModal: false,
+  showEditModal: false,
+  selectedVPN: 0,
+  filterDomain: '',
+  filterDesc: '',
+  sortBy: 'vpn',
+  sortOrder: 'asc',
+  editID: 0,
+  editVPNID: 1,
+  editDomain: '',
+  editDescription: '',
+  toggleSort(col) {
+    if (this.sortBy === col) {
+      this.sortOrder = (this.sortOrder === 'asc' ? 'desc' : 'asc');
+    } else {
+      this.sortBy = col;
+      this.sortOrder = 'asc';
+    }
+    this.fetchFilteredDomains();
+  },
+  fetchFilteredDomains() {
+    const p = new URLSearchParams();
+    p.set('vpn_id', this.selectedVPN);
+    if (this.filterDomain) p.set('domain', this.filterDomain);
+    if (this.filterDesc) p.set('description', this.filterDesc);
+    p.set('sort_by', this.sortBy);
+    p.set('sort_order', this.sortOrder);
+    htmx.ajax('GET', '/api/domains/search?' + p.toString(), '#domains-table-body');
+  },
+  resetFilters() {
+    this.selectedVPN = 0;
+    this.filterDomain = '';
+    this.filterDesc = '';
+    this.sortBy = 'vpn';
+    this.sortOrder = 'asc';
+    htmx.ajax('GET', '/api/domains/search?vpn_id=0&sort_by=vpn&sort_order=asc', '#domains-table-body');
+  },
+  openEditModal(id, vpnID, domain, desc) {
+    this.editID = id;
+    this.editVPNID = vpnID;
+    this.editDomain = domain;
+    this.editDescription = desc;
+    this.showEditModal = true;
+    this.$nextTick(() => {
+      const f = document.getElementById('edit-domain-form');
+      if (f) {
+        f.setAttribute('hx-put', '/api/domains/' + id);
+        htmx.process(f);
+      }
+    });
+  }
+}">
+  <!-- Encabezado de Dominios -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-bold text-white flex items-center gap-2.5">
+        <svg class="w-7 h-7 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
+        </svg>
+        <span>Administración de Dominios (Sitios Bloqueados)</span>
+      </h1>
+      <p class="text-xs text-slate-400 mt-1">
+        Dominios web resueltos concurrentemente en paralelo e inyectados como rutas /32 a través del túnel de salida.
+      </p>
+    </div>
+
+    <button @click="showCreateModal = true" class="bg-indigo-600 hover:bg-indigo-500 text-white font-medium px-4 py-2.5 rounded-xl text-sm transition-all shadow-md shadow-indigo-600/20 flex items-center gap-2 self-start sm:self-auto cursor-pointer">
+      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+      </svg>
+      <span>Nuevo Dominio</span>
+    </button>
+  </div>
+
+  <!-- Tabla de Datos Profesional con Filtros y Ordenamiento Integrados -->
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="w-full border-collapse text-left">
+        <thead>
+          <!-- Fila de Encabezados con Ordenamiento (Sortable) -->
+          <tr class="bg-slate-950/80 text-slate-400 text-xs font-semibold uppercase tracking-wider border-b border-slate-800 select-none">
+            <!-- Columna 1: VPN -->
+            <th class="py-3 px-4 w-52">
+              <button type="button"
+                      @click="toggleSort('vpn')"
+                      class="flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer group">
+                <span>VPN</span>
+                <span class="text-[11px] text-slate-500 group-hover:text-slate-300">
+                  <span x-show="sortBy === 'vpn' && sortOrder === 'asc'" class="text-cyan-400 font-bold">▲</span>
+                  <span x-show="sortBy === 'vpn' && sortOrder === 'desc'" class="text-cyan-400 font-bold">▼</span>
+                  <span x-show="sortBy !== 'vpn'" class="text-slate-600 group-hover:text-slate-400">⇅</span>
+                </span>
+              </button>
+            </th>
+            <!-- Columna 2: Nombre de Dominio (FQDN) -->
+            <th class="py-3 px-4 w-72">
+              <button type="button"
+                      @click="toggleSort('domain')"
+                      class="flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer group">
+                <span>Nombre de Dominio (FQDN)</span>
+                <span class="text-[11px] text-slate-500 group-hover:text-slate-300">
+                  <span x-show="sortBy === 'domain' && sortOrder === 'asc'" class="text-cyan-400 font-bold">▲</span>
+                  <span x-show="sortBy === 'domain' && sortOrder === 'desc'" class="text-cyan-400 font-bold">▼</span>
+                  <span x-show="sortBy !== 'domain'" class="text-slate-600 group-hover:text-slate-400">⇅</span>
+                </span>
+              </button>
+            </th>
+            <!-- Columna 3: Descripción / Servicio -->
+            <th class="py-3 px-4">
+              <button type="button"
+                      @click="toggleSort('description')"
+                      class="flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer group">
+                <span>Descripción / Servicio</span>
+                <span class="text-[11px] text-slate-500 group-hover:text-slate-300">
+                  <span x-show="sortBy === 'description' && sortOrder === 'asc'" class="text-cyan-400 font-bold">▲</span>
+                  <span x-show="sortBy === 'description' && sortOrder === 'desc'" class="text-cyan-400 font-bold">▼</span>
+                  <span x-show="sortBy !== 'description'" class="text-slate-600 group-hover:text-slate-400">⇅</span>
+                </span>
+              </button>
+            </th>
+            <!-- Columna 4: Acciones -->
+            <th class="py-3 px-4 text-right w-36">Acciones</th>
+          </tr>
+          <!-- Fila de Filtros por Columna -->
+          <tr class="bg-slate-950/40 border-b border-slate-800 text-xs">
+            <!-- Filtro VPN -->
+            <th class="py-2.5 px-4 font-normal">
+              <select x-model.number="selectedVPN"
+                      @change="fetchFilteredDomains()"
+                      class="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer">
+                <option value="0">Todas las VPNs</option>
+                <option value="-1">-- Ninguna --</option>
+                {{range .VPNFilters}}
+                <option value="{{.ID}}">{{.Name}} ({{.Count}})</option>
+                {{end}}
+              </select>
+            </th>
+            <!-- Filtro Nombre de Dominio (FQDN) -->
+            <th class="py-2.5 px-4 font-normal">
+              <div class="relative">
+                <input type="text"
+                       x-model="filterDomain"
+                       @input.debounce.200ms="fetchFilteredDomains()"
+                       placeholder="Filtrar por dominio (FQDN)..."
+                       class="w-full bg-slate-900 border border-slate-800 rounded-lg pl-3 pr-2 py-1.5 text-xs font-mono text-cyan-300 placeholder-slate-500 focus:outline-none focus:border-indigo-500">
+              </div>
+            </th>
+            <!-- Filtro Descripción / Servicio -->
+            <th class="py-2.5 px-4 font-normal">
+              <div class="relative">
+                <input type="text"
+                       x-model="filterDesc"
+                       @input.debounce.200ms="fetchFilteredDomains()"
+                       placeholder="Filtrar por servicio..."
+                       class="w-full bg-slate-900 border border-slate-800 rounded-lg pl-3 pr-2 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500">
+              </div>
+            </th>
+            <!-- Acción Limpiar Filtros -->
+            <th class="py-2.5 px-4 text-right font-normal">
+              <button type="button"
+                      @click="resetFilters()"
+                      title="Restablecer todos los filtros"
+                      class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white border border-slate-700 text-[11px] font-medium transition-colors cursor-pointer inline-flex items-center gap-1">
+                <svg class="w-3 h-3 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span>Limpiar</span>
+              </button>
+            </th>
+          </tr>
+        </thead>
+        <tbody id="domains-table-body" class="divide-y divide-slate-800/40">
+          {{template "domain_rows" .}}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Modal: Crear Dominio -->
+  <div class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+       x-show="showCreateModal"
+       x-cloak
+       style="display: none;"
+       @keydown.escape.window="showCreateModal = false">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5"
+         @click.outside="showCreateModal = false">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+          <svg class="w-5 h-5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+          </svg>
+          <span>Agregar Dominio de Salida</span>
+        </h3>
+        <button type="button" class="text-slate-500 hover:text-slate-300 text-xl font-bold" @click="showCreateModal = false">&times;</button>
+      </div>
+
+      <form hx-post="/api/domains" hx-target="#domains-table-body" hx-swap="outerHTML" @htmx:after-request="showCreateModal = false" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">VPN de Salida:</label>
+          <select name="vpn_id" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none" required>
+            {{range .Connections}}
+              <option value="{{.ID}}">{{.Name}} ({{.Empresa}})</option>
+            {{end}}
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Dominio (FQDN):</label>
+          <input type="text" name="domain" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none font-mono" placeholder="ej: claude.ai" required>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Descripción:</label>
+          <input type="text" name="description" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none" placeholder="ej: Acceso a Asistente IA">
+        </div>
+
+        <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+          <button type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-xl text-xs font-semibold transition-colors" @click="showCreateModal = false">
+            Cancelar
+          </button>
+          <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2 rounded-xl text-xs font-semibold transition-colors shadow-md shadow-indigo-600/20">
+            Guardar en SQLite
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: EDITAR Dominio -->
+  <div class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+       x-show="showEditModal"
+       x-cloak
+       style="display: none;"
+       @keydown.escape.window="showEditModal = false">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5"
+         @click.outside="showEditModal = false">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+          <svg class="w-5 h-5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+          </svg>
+          <span>Modificar Dominio #<span x-text="editID"></span></span>
+        </h3>
+        <button type="button" class="text-slate-500 hover:text-slate-300 text-xl font-bold" @click="showEditModal = false">&times;</button>
+      </div>
+
+      <form id="edit-domain-form"
+            :action="'/api/domains/' + editID"
+            :hx-put="'/api/domains/' + editID"
+            hx-target="#domains-table-body"
+            hx-swap="outerHTML"
+            @htmx:after-request="showEditModal = false"
+            class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">VPN Asociada:</label>
+          <select name="vpn_id" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none" x-model="editVPNID" required>
+            {{range .Connections}}
+              <option value="{{.ID}}">{{.Name}} ({{.Empresa}})</option>
+            {{end}}
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Dominio (FQDN):</label>
+          <input type="text" name="domain" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none font-mono" x-model="editDomain" required>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Descripción:</label>
+          <input type="text" name="description" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none" x-model="editDescription">
+        </div>
+
+        <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+          <button type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-xl text-xs font-semibold transition-colors" @click="showEditModal = false">
+            Cancelar
+          </button>
+          <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2 rounded-xl text-xs font-semibold transition-colors shadow-md shadow-indigo-600/20">
+            Actualizar Cambios
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{{end}}
