@@ -20,4 +20,7 @@ El formato sigue Keep a Changelog y versionado SemVer cuando aplique.
 
 ### Fixed
 
+- La WebUI ya no se cuelga al levantar una VPN: el blindaje IPv6 usa `sudo -n` (nunca pide contraseña) y no retiene el mutex mientras ejecuta comandos.
+- La tarjeta muestra el error de `Up`/`Down` (rojo) o el aviso de blindaje IPv6 no aplicado (ámbar), también en «Conectar/Desconectar todas».
+
 ### Security

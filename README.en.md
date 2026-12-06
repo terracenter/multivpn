@@ -50,6 +50,18 @@ The system will start on `http://127.0.0.1:8765` and automatically launch your d
 
 ---
 
+## 🛡️ IPv6 shield and permissions (sudoers)
+
+If your host has IPv6 and the VPN is IPv4-only, multivpn blocks the IPv6 addresses of the exit domains with `ip -6 route ... type unreachable`, which needs privileges. multivpn **never prompts for a password**: it uses `sudo -n` and, without permission, still brings the VPN up and shows an amber warning on the card.
+
+To enable the shield, create a rule with `visudo -f /etc/sudoers.d/multivpn` (replace `YOUR_USER` and check the `ip` path with `command -v ip`):
+
+```
+YOUR_USER ALL=(root) NOPASSWD: /usr/bin/ip -6 route *
+```
+
+---
+
 ## 🤝 Contributing
 
 This project is **100% Free Software** under the **GNU General Public License v3.0 or later (GPL-3.0-or-later)**. See [`LICENSE`](LICENSE).

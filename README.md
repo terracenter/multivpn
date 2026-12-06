@@ -107,6 +107,18 @@ multivpn shield
 
 ---
 
+## 🛡️ Blindaje IPv6 y permisos (sudoers)
+
+Si tu equipo tiene IPv6 y la VPN es solo IPv4, multivpn bloquea las IPv6 de los dominios de salida con `ip -6 route ... type unreachable`, que requiere privilegios. multivpn **nunca pide contraseña**: usa `sudo -n` y, si no hay permiso, levanta la VPN igual y muestra un aviso ámbar en la tarjeta.
+
+Para activar el blindaje, crea una regla con `visudo -f /etc/sudoers.d/multivpn` (ajusta `TU_USUARIO` y la ruta de `ip` con `command -v ip`):
+
+```
+TU_USUARIO ALL=(root) NOPASSWD: /usr/bin/ip -6 route *
+```
+
+---
+
 ## 🛠️ Comandos Makefile Disponibles
 
 | Comando | Descripción |
