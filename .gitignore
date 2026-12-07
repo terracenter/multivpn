@@ -38,3 +38,6 @@ Thumbs.db
 /CLAUDE.es-VE.md
 /TASK_LOG.md
 /DEVELOPMENT_LOG.md
+
+# Git worktrees locales
+.worktrees/

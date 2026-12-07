@@ -4,7 +4,7 @@
 
 - Estado: activo
 - Último hito: versión 1.0.0 publicada (WebUI local, blindaje de gateway, búsqueda global, resolución DNS concurrente)
-- Próxima acción: definir el alcance del soporte de Windows y BSD, hoy marcado como en desarrollo (WIP)
+- Próxima acción: Fase 3, base de datos centralizada (PostgreSQL); antes, corregir `Down` y publicar el release con la corrección de estado en vivo
 
 ## Fase 0 — Base operativa
 
@@ -28,7 +28,21 @@
 - [ ] Rutas declaradas visibles tras conectar una VPN.
 - [ ] Estado en vivo de las tarjetas VPN en la UI.
 - [ ] Validación de duplicados entre VPNs y Description como TAG.
-- [ ] Base de datos centralizada (PostgreSQL) o local (SQLite) a elección.
+- [ ] `Down` devuelve el error de `nmcli` (hoy `internal/network/linux.go` lo ignora y la tarjeta no muestra el fallo al desconectar).
+- [ ] Release nuevo con la corrección de estado en vivo, para que `install.sh` la entregue (`releases/latest` aún trae el binario anterior).
+
+## Fase 3 — Base de datos centralizada (PostgreSQL)
+
+Motivo: con SQLite cada equipo tiene sus propios datos (las rutas cargadas en una laptop no existen en otra). Con PostgreSQL centralizado los datos se cargan una sola vez y todos los equipos los ven. SQLite queda solo para quien no tenga base centralizada.
+
+- [ ] Interfaz `Store` extraída de `internal/db/db.go`; SQLite sigue como implementación actual, sin cambios de comportamiento.
+- [ ] Implementación PostgreSQL con `pgx/v5/stdlib` (sin CGO; el binario sigue estático). Mismo esquema y mismos `UNIQUE` por VPN. **[D]** `pgx` es dependencia nueva: requiere aprobación de Freddy.
+- [ ] Selección por configuración: con `MULTIVPN_DATABASE_URL=postgres://...` (`config.env` con permisos 600 o variable de entorno) se usa PostgreSQL; sin ella, SQLite local como hoy. Credenciales nunca en el repo.
+- [ ] Migraciones idempotentes al arrancar.
+- [ ] Tests: SQLite en memoria siempre; PostgreSQL contra contenedor solo bajo demanda.
+- [ ] Documentar en README y en la ficha del vault.
+- [ ] **[D]** Definir cómo llegan los equipos al PostgreSQL (IP directa con `pg_hba.conf` restringido, túnel SSH o VPN).
+- [ ] Validación global de duplicados (IP o dominio repetido entre VPNs) sobre la base compartida; un `UNIQUE` global es cambio de esquema y requiere aprobación.
 
 ## Bloqueos
 
