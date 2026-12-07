@@ -4,7 +4,7 @@
 
 - Estado: activo
 - Último hito: versión 1.0.0 publicada (WebUI local, blindaje de gateway, búsqueda global, resolución DNS concurrente)
-- Próxima acción: Fase 3, base de datos centralizada (PostgreSQL); antes, corregir `Down` y publicar el release con la corrección de estado en vivo
+- Próxima acción: Fase 3, base de datos centralizada (PostgreSQL). Pendientes menores en issues #1 (`Down`) y #2 (release)
 
 ## Fase 0 — Base operativa
 
@@ -28,8 +28,6 @@
 - [x] Rutas declaradas visibles tras conectar una VPN.
 - [x] Estado en vivo de las tarjetas VPN en la UI (levantar y desconectar verificados en `le-fibex`, 2026-12-07).
 - [ ] Validación de duplicados entre VPNs y Description como TAG.
-- [ ] `Down` devuelve el error de `nmcli` (hoy `internal/network/linux.go` lo ignora y la tarjeta no muestra el fallo al desconectar).
-- [ ] Release nuevo con la corrección de estado en vivo, para que `install.sh` la entregue (`releases/latest` aún trae el binario anterior).
 
 ## Fase 3 — Base de datos centralizada (PostgreSQL)
 
