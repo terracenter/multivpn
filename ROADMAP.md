@@ -25,8 +25,8 @@
 - [x] Datos reales fuera del repo (volcado ficticio de ejemplo).
 - [x] Licencia GPL-3.0-or-later con encabezados SPDX.
 - [ ] Repo limpio y público, release 1.0.0 con `install.sh` funcional.
-- [ ] Rutas declaradas visibles tras conectar una VPN.
-- [ ] Estado en vivo de las tarjetas VPN en la UI.
+- [x] Rutas declaradas visibles tras conectar una VPN.
+- [x] Estado en vivo de las tarjetas VPN en la UI (levantar y desconectar verificados en `le-fibex`, 2026-12-07).
 - [ ] Validación de duplicados entre VPNs y Description como TAG.
 - [ ] `Down` devuelve el error de `nmcli` (hoy `internal/network/linux.go` lo ignora y la tarjeta no muestra el fallo al desconectar).
 - [ ] Release nuevo con la corrección de estado en vivo, para que `install.sh` la entregue (`releases/latest` aún trae el binario anterior).
