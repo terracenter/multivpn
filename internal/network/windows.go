@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -27,7 +28,7 @@ const windowsQuery = `$ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $a = @(Get-NetAdapter | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Description = $_.InterfaceDescription; Status = [string]$_.Status } })
 $r = @(Get-NetRoute -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.DestinationPrefix -in '0.0.0.0/0','0.0.0.0/1','128.0.0.0/1' } | ForEach-Object { [pscustomobject]@{ Alias = $_.InterfaceAlias; Prefix = $_.DestinationPrefix } })
-$v = @(@(Get-VpnConnection -ErrorAction SilentlyContinue) + @(Get-VpnConnection -AllUserConnection -ErrorAction SilentlyContinue) | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Status = [string]$_.ConnectionStatus; SplitTunneling = [bool]$_.SplitTunneling } })
+$v = @(@(Get-VpnConnection -ErrorAction SilentlyContinue) + @(Get-VpnConnection -AllUserConnection -ErrorAction SilentlyContinue) | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Status = [string]$_.ConnectionStatus; SplitTunneling = [bool]$_.SplitTunneling; AllUserConnection = [bool]$_.AllUserConnection } })
 $u = @(foreach ($h in 'HKLM:','HKCU:') { foreach ($k in 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*') { $h + '\' + $k } })
 $p = @(Get-ItemProperty -Path $u -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName } | ForEach-Object { [string]$_.DisplayName })
 ConvertTo-Json -Compress -Depth 3 -InputObject @{ adapters = $a; routes = $r; native = $v; apps = $p }`
@@ -87,9 +88,10 @@ type windowsSnapshot struct {
 		Prefix string
 	} `json:"routes"`
 	Native []struct {
-		Name           string
-		Status         string
-		SplitTunneling bool
+		Name              string
+		Status            string
+		SplitTunneling    bool
+		AllUserConnection bool
 	} `json:"native"`
 	Apps []string `json:"apps"`
 }
@@ -99,15 +101,16 @@ type WindowsManager struct {
 	mu     sync.Mutex
 	query  func() ([]byte, error)
 	dial   func(args ...string) ([]byte, error)
+	ps     func(script string, env ...string) ([]byte, error)
 	cached []models.Connection
-	native map[string]bool // VPN creadas en Windows; las únicas que controla rasdial
+	native map[string]bool // VPN creadas en Windows (valor: perfil de todos los usuarios)
 	err    error
 	readAt time.Time
 }
 
 // NewWindowsManager crea el gestor de Windows.
 func NewWindowsManager() *WindowsManager {
-	return &WindowsManager{query: runWindowsQuery, dial: runRasdial}
+	return &WindowsManager{query: runWindowsQuery, dial: runRasdial, ps: runPowerShell}
 }
 
 func runWindowsQuery() ([]byte, error) {
@@ -136,6 +139,20 @@ func runRasdial(args ...string) ([]byte, error) {
 	return out, err
 }
 
+// runPowerShell ejecuta un script fijo. Los datos (nombre de la VPN, prefijos)
+// viajan en variables de entorno para que nunca se interpreten como código.
+func runPowerShell(script string, env ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), windowsQueryTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
+	cmd.Env = append(os.Environ(), env...)
+	out, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		return out, fmt.Errorf("PowerShell no respondió en %s", windowsQueryTimeout)
+	}
+	return out, err
+}
+
 // nativeNames devuelve las VPN creadas en Windows que trae la consulta.
 func nativeNames(raw []byte) map[string]bool {
 	var snap windowsSnapshot
@@ -146,7 +163,7 @@ func nativeNames(raw []byte) map[string]bool {
 	}
 	for _, v := range snap.Native {
 		if v.Name != "" {
-			names[v.Name] = true
+			names[v.Name] = names[v.Name] || v.AllUserConnection
 		}
 	}
 	return names
@@ -286,8 +303,36 @@ func (m *WindowsManager) HasDefaultGatewayRisk(connName string) (bool, error) {
 	return c.HasDefaultGateway, err
 }
 
-// ShieldConnection no está disponible en Windows todavía.
-func (m *WindowsManager) ShieldConnection(string) error { return ErrWindowsReadOnly }
+// ShieldConnection activa el split tunneling de una VPN creada en Windows.
+func (m *WindowsManager) ShieldConnection(connName string) error {
+	return m.runNative(connName, "Set-VpnConnection -Name $env:MV_NAME -SplitTunneling $true")
+}
+
+// runNative ejecuta un cmdlet de VpnClient sobre una VPN creada en Windows.
+func (m *WindowsManager) runNative(connName, command string, env ...string) error {
+	if _, err := m.ScanConnections(); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	allUser, ok := m.native[connName]
+	if !ok {
+		return notNativeError(connName)
+	}
+	if allUser {
+		command += " -AllUserConnection"
+	}
+	out, err := m.ps("$ErrorActionPreference = 'Stop'; "+command, append(env, "MV_NAME="+connName)...)
+	m.readAt = time.Time{}
+	if err != nil {
+		return fmt.Errorf("PowerShell falló: %s (%w)", strings.ToValidUTF8(strings.TrimSpace(string(out)), "?"), err)
+	}
+	return nil
+}
+
+func notNativeError(connName string) error {
+	return fmt.Errorf("%q no es una VPN creada en Windows: contrólala desde su propia aplicación", connName)
+}
 
 // Up conecta una VPN creada en Windows. Las rutas todavía no se aplican.
 func (m *WindowsManager) Up(conn models.Connection, _ []string, _ models.ResolvedTargets) error {
@@ -306,8 +351,8 @@ func (m *WindowsManager) rasdial(connName string, args ...string) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !m.native[connName] {
-		return fmt.Errorf("%q no es una VPN creada en Windows: conéctala o desconéctala desde su propia aplicación", connName)
+	if _, ok := m.native[connName]; !ok {
+		return notNativeError(connName)
 	}
 	out, err := m.dial(args...)
 	m.readAt = time.Time{} // el estado cambió: la próxima lectura consulta de nuevo
