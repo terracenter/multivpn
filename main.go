@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -42,8 +43,11 @@ func main() {
 	}
 	defer store.Close()
 
-	// Inicializar Network Manager (Linux hoy, extensible a Windows/BSD)
-	netMgr := network.NewLinuxManager()
+	// Inicializar el gestor de VPN según el sistema operativo
+	var netMgr network.VPNProvider = network.NewLinuxManager()
+	if runtime.GOOS == "windows" {
+		netMgr = network.NewWindowsManager()
+	}
 
 	// Si no se pasaron argumentos o el primer argumento es "web", iniciar WebUI
 	args := os.Args[1:]
@@ -199,7 +203,10 @@ func runCLIDown(args []string, store *db.Storage, netMgr network.VPNProvider) {
 	for _, c := range conns {
 		if target == "--all" || strings.EqualFold(c.Name, target) {
 			fmt.Printf("[*] Desconectando: %s...\n", c.Name)
-			_ = netMgr.Down(c.Name)
+			if err := netMgr.Down(c.Name); errors.Is(err, network.ErrWindowsReadOnly) {
+				fmt.Printf("[ERROR] %s: %v\n", c.Name, err)
+				return
+			}
 		}
 	}
 	fmt.Println("[OK] Desconexión completada.")
@@ -225,7 +232,7 @@ func runCLIShield(args []string, store *db.Storage, netMgr network.VPNProvider) 
 }
 
 func runCLIScan(store *db.Storage, netMgr network.VPNProvider) {
-	fmt.Println("[*] Escaneando conexiones de NetworkManager...")
+	fmt.Println("[*] Escaneando las VPN del sistema...")
 	detected, err := netMgr.ScanConnections()
 	if err != nil {
 		fmt.Printf("[ERROR] Error escaneando conexiones: %v\n", err)
@@ -239,7 +246,10 @@ func runCLIScan(store *db.Storage, netMgr network.VPNProvider) {
 			empresa = "trabajo"
 		}
 		_, _ = store.UpsertConnection(d.Name, d.Type, empresa, isSalida)
-		_ = netMgr.ShieldConnection(d.Name)
+		if err := netMgr.ShieldConnection(d.Name); err != nil {
+			fmt.Printf("[AVISO] Detectada sin blindar: %s (%s): %v\n", d.Name, d.Type, err)
+			continue
+		}
 		fmt.Printf("[OK] Detectada y blindada: %s (%s)\n", d.Name, d.Type)
 	}
 	fmt.Println("[OK] Escaneo y sincronización completados.")

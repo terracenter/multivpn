@@ -130,7 +130,7 @@
         </div>
         <h3 class="text-base font-semibold text-slate-200">No hay conexiones registradas</h3>
         <p class="text-xs text-slate-400 max-w-sm mx-auto mt-1 mb-6">
-          MultiVPN no ha encontrado conexiones en la base de datos local. Puedes escanear las interfaces de NetworkManager ahora mismo.
+          MultiVPN no ha encontrado conexiones en la base de datos local. Puedes escanear las VPN de este equipo ahora mismo.
         </p>
         <button class="bg-indigo-600 hover:bg-indigo-500 text-white font-medium px-5 py-2.5 rounded-xl text-xs transition-all shadow-lg shadow-indigo-600/20 inline-flex items-center gap-2"
                 hx-post="/api/vpns/scan"
@@ -139,7 +139,7 @@
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
-          <span>Escanear NetworkManager</span>
+          <span>Escanear VPN</span>
         </button>
       </div>
     {{end}}
@@ -218,7 +218,7 @@
         <div class="pt-2 border-t border-slate-800/80">
           <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
             <input type="checkbox" name="delete_nm" value="true" x-model="deleteNM" class="rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500">
-            <span>Eliminar también el perfil en NetworkManager (`nmcli connection delete`)</span>
+            <span>Eliminar también el perfil del sistema (solo Linux)</span>
           </label>
         </div>
 

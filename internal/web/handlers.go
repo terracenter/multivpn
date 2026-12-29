@@ -192,7 +192,7 @@ func (s *Server) handleVPNShield(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = s.netMgr.ShieldConnection(name)
+	shieldErr := s.netMgr.ShieldConnection(name)
 
 	conns, _ := s.store.GetConnections()
 	var target *models.Connection
@@ -204,6 +204,7 @@ func (s *Server) handleVPNShield(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if target != nil {
+		setNotice(target, shieldErr)
 		target.IsActive, _ = s.netMgr.IsConnectionActive(target.Name)
 		target.HasDefaultGateway, _ = s.netMgr.HasDefaultGatewayRisk(target.Name)
 		_ = s.templates["vpn_card"].ExecuteTemplate(w, "vpn_card", target)

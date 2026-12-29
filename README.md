@@ -52,6 +52,8 @@ curl -fsSL https://raw.githubusercontent.com/terracenter/multivpn/main/install.s
 ### En Windows
 Descarga `multivpn.exe` directamente desde [GitHub Releases](https://github.com/terracenter/multivpn/releases) y ejecútalo en la terminal o PowerShell.
 
+En Windows, por ahora, MultiVPN **solo detecta y muestra**: qué VPN hay, si están conectadas y si se llevan todo el tráfico de internet (IPv4). No conecta, desconecta, blinda ni borra perfiles. En la página, usa el botón de escanear.
+
 ---
 
 ### Compilar desde el código fuente (Para Desarrolladores - Go 1.22+)
