@@ -9,6 +9,7 @@ El formato sigue Keep a Changelog y versionado SemVer cuando aplique.
 ### Added
 
 - Windows (solo lectura): detección de VPN por adaptador de red y VPN nativas, estado de conexión y aviso de tráfico completo por la VPN.
+- Windows: las VPN de aplicación instaladas (p. ej. Proton VPN) aparecen aunque estén desconectadas.
 - Encabezados SPDX `GPL-3.0-or-later` en todo el código Go.
 - `data/vpn_data_dump.example.sql` con datos ficticios como formato de ejemplo del volcado.
 

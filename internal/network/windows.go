@@ -28,10 +28,44 @@ const windowsQuery = `$ErrorActionPreference = 'Stop'
 $a = @(Get-NetAdapter | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Description = $_.InterfaceDescription; Status = [string]$_.Status } })
 $r = @(Get-NetRoute -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.DestinationPrefix -in '0.0.0.0/0','0.0.0.0/1','128.0.0.0/1' } | ForEach-Object { [pscustomobject]@{ Alias = $_.InterfaceAlias; Prefix = $_.DestinationPrefix } })
 $v = @(@(Get-VpnConnection -ErrorAction SilentlyContinue) + @(Get-VpnConnection -AllUserConnection -ErrorAction SilentlyContinue) | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Status = [string]$_.ConnectionStatus; SplitTunneling = [bool]$_.SplitTunneling } })
-ConvertTo-Json -Compress -Depth 3 -InputObject @{ adapters = $a; routes = $r; native = $v }`
+$u = @(foreach ($h in 'HKLM:','HKCU:') { foreach ($k in 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*') { $h + '\' + $k } })
+$p = @(Get-ItemProperty -Path $u -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName } | ForEach-Object { [string]$_.DisplayName })
+ConvertTo-Json -Compress -Depth 3 -InputObject @{ adapters = $a; routes = $r; native = $v; apps = $p }`
 
 // vpnAdapterPattern reconoce un adaptador de VPN por su nombre o descripción.
 var vpnAdapterPattern = regexp.MustCompile(`(?i)vpn|wireguard|wintun|tap-windows|tailscale|zerotier|forti|anyconnect|globalprotect|pangp|zscaler|juniper|check point|sonicwall|nordlynx|mullvad|warp|surfshark`)
+
+// vpnFamilies une una aplicación instalada con los adaptadores que ella crea.
+var vpnFamilies = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)proton ?vpn|protun`),
+	regexp.MustCompile(`(?i)forti(client|net)`),
+	regexp.MustCompile(`(?i)openvpn|tap-windows`),
+	regexp.MustCompile(`(?i)wireguard`),
+	regexp.MustCompile(`(?i)nord ?(vpn|lynx)`),
+	regexp.MustCompile(`(?i)mullvad`),
+	regexp.MustCompile(`(?i)surfshark`),
+	regexp.MustCompile(`(?i)cloudflare warp`),
+	regexp.MustCompile(`(?i)tailscale`),
+	regexp.MustCompile(`(?i)zerotier`),
+	regexp.MustCompile(`(?i)anyconnect|cisco secure client`),
+	regexp.MustCompile(`(?i)globalprotect|pangp`),
+	regexp.MustCompile(`(?i)zscaler`),
+	regexp.MustCompile(`(?i)sonicwall`),
+	regexp.MustCompile(`(?i)check point.*(vpn|mobile)`),
+}
+
+// appVersionSuffix es el número de versión al final del nombre de un programa.
+var appVersionSuffix = regexp.MustCompile(`\s+v?\d+(\.\d+)+.*$`)
+
+// vpnFamily devuelve el índice de la familia de VPN del texto, o -1.
+func vpnFamily(text string) int {
+	for i, f := range vpnFamilies {
+		if f.MatchString(text) {
+			return i
+		}
+	}
+	return -1
+}
 
 // windowsCacheTTL evita lanzar PowerShell una vez por cada dato de cada tarjeta.
 const windowsCacheTTL = 2 * time.Second
@@ -54,6 +88,7 @@ type windowsSnapshot struct {
 		Status         string
 		SplitTunneling bool
 	} `json:"native"`
+	Apps []string `json:"apps"`
 }
 
 // WindowsManager implementa VPNProvider en Windows en modo de solo lectura.
@@ -122,7 +157,34 @@ func parseWindowsSnapshot(raw []byte) ([]models.Connection, error) {
 			HasDefaultGateway: !v.SplitTunneling || (active && takesAll(v.Name)),
 		})
 	}
+	// Las VPN de aplicación usan el nombre del programa, que no cambia al
+	// conectar o desconectar; el adaptador solo aporta el estado.
+	apps := make(map[int]int) // familia -> posición en conns
+	for _, app := range snap.Apps {
+		f := vpnFamily(app)
+		if _, ok := apps[f]; f < 0 || ok {
+			continue
+		}
+		name := strings.TrimSpace(appVersionSuffix.ReplaceAllString(app, ""))
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		connType := "vpn"
+		if strings.Contains(strings.ToLower(name), "wireguard") {
+			connType = "wireguard"
+		}
+		apps[f] = len(conns)
+		conns = append(conns, models.Connection{Name: name, Type: connType})
+	}
 	for _, a := range snap.Adapters {
+		if i, ok := apps[vpnFamily(a.Name+" "+a.Description)]; ok {
+			if strings.EqualFold(a.Status, "Up") {
+				conns[i].IsActive = true
+				conns[i].HasDefaultGateway = conns[i].HasDefaultGateway || takesAll(a.Name)
+			}
+			continue
+		}
 		if a.Name == "" || seen[a.Name] || !vpnAdapterPattern.MatchString(a.Name+" "+a.Description) {
 			continue
 		}
