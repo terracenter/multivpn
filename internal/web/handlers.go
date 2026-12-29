@@ -36,6 +36,7 @@ type pageData struct {
 	SearchResults *models.SearchResults
 	DetectError   string
 	StateKey      string
+	OOB           bool
 }
 
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
@@ -142,7 +143,7 @@ func (s *Server) handleVPNUp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.renderDashboardFragment(w, map[string]error{name: s.bringUp(*target)})
+	s.renderCard(w, name, s.bringUp(*target))
 }
 
 // handleVPNDown desconecta una VPN
@@ -153,7 +154,7 @@ func (s *Server) handleVPNDown(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.renderDashboardFragment(w, map[string]error{name: s.netMgr.Down(name)})
+	s.renderCard(w, name, s.netMgr.Down(name))
 }
 
 // handleVPNShield aplica Split-Tunneling y blindaje de default gateway
@@ -164,7 +165,7 @@ func (s *Server) handleVPNShield(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.renderDashboardFragment(w, map[string]error{name: s.netMgr.ShieldConnection(name)})
+	s.renderCard(w, name, s.netMgr.ShieldConnection(name))
 }
 
 // handleVPNShieldAll aplica blindaje a todas las conexiones registradas
@@ -356,6 +357,24 @@ func (s *Server) renderDashboard(w http.ResponseWriter, notices map[string]error
 		data.DetectError = detectErr.Error()
 	}
 	_ = s.templates["dashboard"].ExecuteTemplate(w, "content", data)
+}
+
+// renderCard pinta la tarjeta de una VPN y, fuera de banda, el contador y la huella.
+// Solo cambia esa tarjeta: las demás conservan sus avisos y sus acciones en curso.
+func (s *Server) renderCard(w http.ResponseWriter, name string, actionErr error) {
+	conns, stats, liveErr := s.liveConnections()
+	for i := range conns {
+		if conns[i].Name != name {
+			continue
+		}
+		setNotice(&conns[i], actionErr)
+		tmpl := s.templates["vpn_card"]
+		data := pageData{Stats: stats, StateKey: stateKey(conns, liveErr), OOB: true}
+		_ = tmpl.ExecuteTemplate(w, "vpn_card", &conns[i])
+		_ = tmpl.ExecuteTemplate(w, "stat_active", data)
+		_ = tmpl.ExecuteTemplate(w, "vpn_state", data)
+		return
+	}
 }
 
 // liveConnections lee las VPN guardadas con su estado actual en el sistema.

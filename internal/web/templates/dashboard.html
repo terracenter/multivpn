@@ -19,10 +19,7 @@
     this.showDeleteModal = true;
   }
 }">
-  <!-- Revisa cada 5 s si una VPN cambió; no recarga mientras hay un formulario en uso -->
-  <div hx-get="/api/vpns/state?seen={{.StateKey}}"
-       hx-trigger="every 5s [document.visibilityState === 'visible' && !document.querySelector('[data-modal-open]') && !document.activeElement.matches('input, select, textarea')]"
-       hx-swap="none" class="hidden"></div>
+  {{template "vpn_state" .}}
   {{if .DetectError}}
   <div role="alert" class="text-sm rounded-xl px-4 py-3 border bg-rose-500/10 text-rose-300 border-rose-500/30">No se pudieron leer las VPN de este equipo: {{.DetectError}}</div>
   {{end}}
@@ -46,12 +43,7 @@
     <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg flex items-center justify-between">
       <div>
         <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Túneles Activos</p>
-        <div class="flex items-center gap-2 mt-1">
-          <span class="text-2xl font-bold text-white">{{.Stats.ActiveVPNs}}</span>
-          {{if gt .Stats.ActiveVPNs 0}}
-            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-          {{end}}
-        </div>
+        {{template "stat_active" .}}
         <p class="text-[11px] text-slate-500 mt-0.5">Enrutando tráfico en vivo</p>
       </div>
       <div class="h-12 w-12 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center">

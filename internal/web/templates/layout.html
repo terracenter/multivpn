@@ -152,7 +152,7 @@
   </footer>
 
   <!-- Modal Flotante de Búsqueda Rápida (Ctrl+K) -->
-  <div x-show="quickOpen"
+  <div x-show="quickOpen" :data-modal-open="quickOpen"
        x-cloak
        style="display: none;"
        class="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4">
@@ -195,6 +195,36 @@
       </div>
     </div>
   </div>
+  <script>
+  // Cada 5 s revisa si una VPN cambió. No recarga mientras haya una acción, un
+  // formulario o un buscador en uso: se comprueba antes de preguntar y al responder.
+  (function () {
+    function busy() {
+      return document.visibilityState !== 'visible' ||
+        !!document.querySelector('.htmx-request, [data-modal-open]') ||
+        !!document.activeElement?.matches('input, select, textarea');
+    }
+    function seen() {
+      return document.getElementById('vpn-state')?.dataset.seen;
+    }
+    let asking = false;
+    setInterval(async function () {
+      const before = seen();
+      if (!before || asking || busy()) return;
+      asking = true;
+      try {
+        const res = await fetch('/api/vpns/state?seen=' + encodeURIComponent(before), { cache: 'no-store' });
+        if (res.headers.get('HX-Refresh') === 'true' && !busy() && seen() === before) {
+          window.location.reload();
+        }
+      } catch (e) {
+        // El servidor no responde: se vuelve a intentar en la próxima vuelta.
+      } finally {
+        asking = false;
+      }
+    }, 5000);
+  })();
+  </script>
 </body>
 </html>
 {{end}}

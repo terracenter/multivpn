@@ -56,6 +56,13 @@ func (s *Server) parseTemplates() error {
 	}
 	s.templates["dashboard"] = tDash
 
+	// Parsear Tarjeta individual de VPN (para swaps HTMX)
+	tCard, err := s.parse("templates/vpn_card.html")
+	if err != nil {
+		return err
+	}
+	s.templates["vpn_card"] = tCard
+
 	// Parsear Rutas
 	tRoutes, err := s.parse("templates/layout.html", "templates/routes.html", "templates/route_rows.html")
 	if err != nil {
