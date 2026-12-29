@@ -3,6 +3,12 @@
 
 package models
 
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+)
+
 // Connection representa una conexión VPN registrada
 type Connection struct {
 	ID                int64  `json:"id"`
@@ -58,4 +64,10 @@ type SearchResults struct {
 type ResolvedTargets struct {
 	IPv4 []string `json:"ipv4"`
 	IPv6 []string `json:"ipv6"`
+}
+
+// StateToken resume el estado que muestra la tarjeta de esta VPN.
+func (c Connection) StateToken() string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%q %t %t", c.Name, c.IsActive, c.HasDefaultGateway))
+	return hex.EncodeToString(sum[:6])
 }

@@ -205,8 +205,33 @@
         !!document.activeElement?.matches('input, select, textarea');
     }
     function seen() {
-      return document.getElementById('vpn-state')?.dataset.seen;
+      const state = document.getElementById('vpn-state');
+      if (!state) return '';
+      const cards = document.querySelectorAll('[data-vpn-state]');
+      return [state.dataset.readError, ...Array.from(cards, c => c.dataset.vpnState)].join(',');
     }
+    // Los avisos sobreviven a la recarga mientras su VPN no cambie de estado.
+    function keepNotices() {
+      const kept = Array.from(document.querySelectorAll('[data-vpn-card] [role="alert"]'), function (a) {
+        const card = a.closest('[data-vpn-card]');
+        return { id: card.id, state: card.dataset.vpnState, cls: a.className, text: a.textContent };
+      });
+      sessionStorage.setItem('vpn-notices', JSON.stringify(kept));
+    }
+    function restoreNotices() {
+      const kept = JSON.parse(sessionStorage.getItem('vpn-notices') || '[]');
+      sessionStorage.removeItem('vpn-notices');
+      for (const n of kept) {
+        const card = document.getElementById(n.id);
+        if (!card || card.dataset.vpnState !== n.state || card.querySelector('[role="alert"]')) continue;
+        const a = document.createElement('div');
+        a.setAttribute('role', 'alert');
+        a.className = n.cls;
+        a.textContent = n.text;
+        card.lastElementChild.before(a);
+      }
+    }
+    restoreNotices();
     let asking = false;
     setInterval(async function () {
       const before = seen();
@@ -215,6 +240,7 @@
       try {
         const res = await fetch('/api/vpns/state?seen=' + encodeURIComponent(before), { cache: 'no-store' });
         if (res.headers.get('HX-Refresh') === 'true' && !busy() && seen() === before) {
+          keepNotices();
           window.location.reload();
         }
       } catch (e) {

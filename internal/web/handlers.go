@@ -4,8 +4,6 @@
 package web
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -35,7 +33,7 @@ type pageData struct {
 	VPNFilters    []VPNFilter
 	SearchResults *models.SearchResults
 	DetectError   string
-	StateKey      string
+	ReadFailed    bool
 	OOB           bool
 }
 
@@ -54,7 +52,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		DBPath:      s.cfg.DBPath,
 		Stats:       stats,
 		Connections: conns,
-		StateKey:    stateKey(conns, liveErr),
+		ReadFailed:  liveErr != nil,
 	}
 	if liveErr != nil {
 		data.DetectError = liveErr.Error()
@@ -342,8 +340,8 @@ func (s *Server) renderDashboard(w http.ResponseWriter, notices map[string]error
 	for i := range conns {
 		setNotice(&conns[i], notices[conns[i].Name])
 	}
-	// La huella solo refleja lo leído del sistema: un fallo de escaneo no la cambia.
-	key := stateKey(conns, liveErr)
+	// La marca solo refleja lo leído del sistema: un fallo de escaneo no la cambia.
+	readFailed := liveErr != nil
 	if liveErr != nil {
 		detectErr = liveErr
 	}
@@ -351,7 +349,7 @@ func (s *Server) renderDashboard(w http.ResponseWriter, notices map[string]error
 	data := pageData{
 		Stats:       stats,
 		Connections: conns,
-		StateKey:    key,
+		ReadFailed:  readFailed,
 	}
 	if detectErr != nil {
 		data.DetectError = detectErr.Error()
@@ -359,20 +357,19 @@ func (s *Server) renderDashboard(w http.ResponseWriter, notices map[string]error
 	_ = s.templates["dashboard"].ExecuteTemplate(w, "content", data)
 }
 
-// renderCard pinta la tarjeta de una VPN y, fuera de banda, el contador y la huella.
+// renderCard pinta la tarjeta de una VPN y, fuera de banda, el contador.
 // Solo cambia esa tarjeta: las demás conservan sus avisos y sus acciones en curso.
 func (s *Server) renderCard(w http.ResponseWriter, name string, actionErr error) {
-	conns, stats, liveErr := s.liveConnections()
+	conns, stats, _ := s.liveConnections()
 	for i := range conns {
 		if conns[i].Name != name {
 			continue
 		}
 		setNotice(&conns[i], actionErr)
 		tmpl := s.templates["vpn_card"]
-		data := pageData{Stats: stats, StateKey: stateKey(conns, liveErr), OOB: true}
+		data := pageData{Stats: stats, OOB: true}
 		_ = tmpl.ExecuteTemplate(w, "vpn_card", &conns[i])
 		_ = tmpl.ExecuteTemplate(w, "stat_active", data)
-		_ = tmpl.ExecuteTemplate(w, "vpn_state", data)
 		return
 	}
 }
@@ -397,14 +394,14 @@ func (s *Server) liveConnections() ([]models.Connection, *models.Stats, error) {
 	return conns, stats, liveErr
 }
 
-// stateKey resume lo que la pantalla muestra de cada VPN, para saber si cambió.
+// stateKey resume lo que la pantalla muestra: si falló la lectura y el estado de
+// cada tarjeta. El navegador arma la misma clave con las tarjetas que tiene a la vista.
 func stateKey(conns []models.Connection, liveErr error) string {
-	h := sha256.New()
+	parts := []string{strconv.FormatBool(liveErr != nil)}
 	for _, c := range conns {
-		fmt.Fprintf(h, "%q %t %t;", c.Name, c.IsActive, c.HasDefaultGateway)
+		parts = append(parts, c.StateToken())
 	}
-	fmt.Fprintf(h, "%t", liveErr != nil)
-	return hex.EncodeToString(h.Sum(nil)[:8])
+	return strings.Join(parts, ",")
 }
 
 // handleVPNState pide recargar la pantalla solo si el estado ya no es el que se ve.

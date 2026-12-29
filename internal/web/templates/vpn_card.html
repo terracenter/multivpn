@@ -1,5 +1,5 @@
 {{define "vpn_card"}}
-<div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 hover:border-slate-700/80 transition-all shadow-xl flex flex-col justify-between space-y-4" id="vpn-card-{{.Name}}" data-vpn-card>
+<div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 hover:border-slate-700/80 transition-all shadow-xl flex flex-col justify-between space-y-4" id="vpn-card-{{.Name}}" data-vpn-card data-vpn-state="{{.StateToken}}">
   <div class="space-y-3">
     <!-- Encabezado de la Tarjeta -->
     <div class="flex items-start justify-between gap-3">
@@ -150,5 +150,5 @@
 {{end}}
 
 {{define "vpn_state"}}
-<div id="vpn-state" data-seen="{{.StateKey}}" hidden{{if .OOB}} hx-swap-oob="true"{{end}}></div>
+<div id="vpn-state" data-read-error="{{.ReadFailed}}" hidden></div>
 {{end}}
