@@ -4,6 +4,8 @@
 package web
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -33,6 +35,7 @@ type pageData struct {
 	VPNFilters    []VPNFilter
 	SearchResults *models.SearchResults
 	DetectError   string
+	StateKey      string
 }
 
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
@@ -41,23 +44,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conns, _ := s.store.GetConnections()
-	stats, _ := s.store.GetStats()
-
-	// Actualizar estados en vivo
-	var detectError string
-	for i := range conns {
-		active, err := s.netMgr.IsConnectionActive(conns[i].Name)
-		if err != nil {
-			detectError = err.Error()
-		}
-		hasRisk, _ := s.netMgr.HasDefaultGatewayRisk(conns[i].Name)
-		conns[i].IsActive = active
-		conns[i].HasDefaultGateway = hasRisk
-		if active {
-			stats.ActiveVPNs++
-		}
-	}
+	conns, stats, liveErr := s.liveConnections()
 
 	data := pageData{
 		Title:       "Dashboard",
@@ -66,7 +53,10 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		DBPath:      s.cfg.DBPath,
 		Stats:       stats,
 		Connections: conns,
-		DetectError: detectError,
+		StateKey:    stateKey(conns, liveErr),
+	}
+	if liveErr != nil {
+		data.DetectError = liveErr.Error()
 	}
 
 	_ = s.templates["dashboard"].ExecuteTemplate(w, "layout", data)
@@ -152,15 +142,7 @@ func (s *Server) handleVPNUp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	setNotice(target, s.bringUp(*target))
-
-	// Refrescar estado para la tarjeta
-	active, _ := s.netMgr.IsConnectionActive(target.Name)
-	hasRisk, _ := s.netMgr.HasDefaultGatewayRisk(target.Name)
-	target.IsActive = active
-	target.HasDefaultGateway = hasRisk
-
-	_ = s.templates["vpn_card"].ExecuteTemplate(w, "vpn_card", target)
+	s.renderDashboardFragment(w, map[string]error{name: s.bringUp(*target)})
 }
 
 // handleVPNDown desconecta una VPN
@@ -171,23 +153,7 @@ func (s *Server) handleVPNDown(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	downErr := s.netMgr.Down(name)
-
-	conns, _ := s.store.GetConnections()
-	var target *models.Connection
-	for _, c := range conns {
-		if c.Name == name {
-			target = &c
-			break
-		}
-	}
-
-	if target != nil {
-		setNotice(target, downErr)
-		target.IsActive, _ = s.netMgr.IsConnectionActive(target.Name)
-		target.HasDefaultGateway, _ = s.netMgr.HasDefaultGatewayRisk(target.Name)
-		_ = s.templates["vpn_card"].ExecuteTemplate(w, "vpn_card", target)
-	}
+	s.renderDashboardFragment(w, map[string]error{name: s.netMgr.Down(name)})
 }
 
 // handleVPNShield aplica Split-Tunneling y blindaje de default gateway
@@ -198,23 +164,7 @@ func (s *Server) handleVPNShield(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	shieldErr := s.netMgr.ShieldConnection(name)
-
-	conns, _ := s.store.GetConnections()
-	var target *models.Connection
-	for _, c := range conns {
-		if c.Name == name {
-			target = &c
-			break
-		}
-	}
-
-	if target != nil {
-		setNotice(target, shieldErr)
-		target.IsActive, _ = s.netMgr.IsConnectionActive(target.Name)
-		target.HasDefaultGateway, _ = s.netMgr.HasDefaultGatewayRisk(target.Name)
-		_ = s.templates["vpn_card"].ExecuteTemplate(w, "vpn_card", target)
-	}
+	s.renderDashboardFragment(w, map[string]error{name: s.netMgr.ShieldConnection(name)})
 }
 
 // handleVPNShieldAll aplica blindaje a todas las conexiones registradas
@@ -387,30 +337,65 @@ func (s *Server) renderDashboardFragment(w http.ResponseWriter, notices map[stri
 
 // renderDashboard pinta el fragmento; detectErr es el fallo al leer las VPN del sistema.
 func (s *Server) renderDashboard(w http.ResponseWriter, notices map[string]error, detectErr error) {
-	conns, _ := s.store.GetConnections()
-	stats, _ := s.store.GetStats()
+	conns, stats, liveErr := s.liveConnections()
 	for i := range conns {
-		active, err := s.netMgr.IsConnectionActive(conns[i].Name)
-		if err != nil {
-			detectErr = err
-		}
-		hasRisk, _ := s.netMgr.HasDefaultGatewayRisk(conns[i].Name)
-		conns[i].IsActive = active
-		conns[i].HasDefaultGateway = hasRisk
 		setNotice(&conns[i], notices[conns[i].Name])
-		if active {
-			stats.ActiveVPNs++
-		}
+	}
+	// La huella solo refleja lo leído del sistema: un fallo de escaneo no la cambia.
+	key := stateKey(conns, liveErr)
+	if liveErr != nil {
+		detectErr = liveErr
 	}
 
 	data := pageData{
 		Stats:       stats,
 		Connections: conns,
+		StateKey:    key,
 	}
 	if detectErr != nil {
 		data.DetectError = detectErr.Error()
 	}
 	_ = s.templates["dashboard"].ExecuteTemplate(w, "content", data)
+}
+
+// liveConnections lee las VPN guardadas con su estado actual en el sistema.
+func (s *Server) liveConnections() ([]models.Connection, *models.Stats, error) {
+	conns, _ := s.store.GetConnections()
+	stats, _ := s.store.GetStats()
+	var liveErr error
+	for i := range conns {
+		active, err := s.netMgr.IsConnectionActive(conns[i].Name)
+		if err != nil {
+			liveErr = err
+		}
+		hasRisk, _ := s.netMgr.HasDefaultGatewayRisk(conns[i].Name)
+		conns[i].IsActive = active
+		conns[i].HasDefaultGateway = hasRisk
+		if active {
+			stats.ActiveVPNs++
+		}
+	}
+	return conns, stats, liveErr
+}
+
+// stateKey resume lo que la pantalla muestra de cada VPN, para saber si cambió.
+func stateKey(conns []models.Connection, liveErr error) string {
+	h := sha256.New()
+	for _, c := range conns {
+		fmt.Fprintf(h, "%q %t %t;", c.Name, c.IsActive, c.HasDefaultGateway)
+	}
+	fmt.Fprintf(h, "%t", liveErr != nil)
+	return hex.EncodeToString(h.Sum(nil)[:8])
+}
+
+// handleVPNState pide recargar la pantalla solo si el estado ya no es el que se ve.
+func (s *Server) handleVPNState(w http.ResponseWriter, r *http.Request) {
+	conns, _, liveErr := s.liveConnections()
+	if r.URL.Query().Get("seen") != stateKey(conns, liveErr) {
+		w.Header().Set("HX-Refresh", "true")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // handleRoutesSearch responde con filas filtradas para HTMX

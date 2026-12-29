@@ -71,7 +71,7 @@
           </div>
           <button class="bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex-shrink-0"
                   hx-post="/api/vpns/shield?name={{.Name}}"
-                  hx-target="closest [data-vpn-card]"
+                  hx-target="#dashboard-area"
                   hx-swap="outerHTML">
             Blindar
           </button>
@@ -107,7 +107,7 @@
     {{else if .IsActive}}
       <button class="w-full bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 py-2.5 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-2"
               hx-post="/api/vpns/down?name={{.Name}}"
-              hx-target="closest [data-vpn-card]"
+              hx-target="#dashboard-area"
               hx-swap="outerHTML">
         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -118,7 +118,7 @@
       <div class="flex items-center gap-2">
         <button class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-2.5 rounded-xl text-sm font-semibold transition-all shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2"
                 hx-post="/api/vpns/up?name={{.Name}}"
-                hx-target="closest [data-vpn-card]"
+                hx-target="#dashboard-area"
                 hx-swap="outerHTML">
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />

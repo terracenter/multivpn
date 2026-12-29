@@ -56,13 +56,6 @@ func (s *Server) parseTemplates() error {
 	}
 	s.templates["dashboard"] = tDash
 
-	// Parsear Tarjeta individual de VPN (para swaps HTMX)
-	tCard, err := s.parse("templates/vpn_card.html")
-	if err != nil {
-		return err
-	}
-	s.templates["vpn_card"] = tCard
-
 	// Parsear Rutas
 	tRoutes, err := s.parse("templates/layout.html", "templates/routes.html", "templates/route_rows.html")
 	if err != nil {
@@ -142,6 +135,7 @@ func (s *Server) Start() error {
 	mux.HandleFunc("/api/vpns/up-all", s.handleVPNUpAll)
 	mux.HandleFunc("/api/vpns/down-all", s.handleVPNDownAll)
 	mux.HandleFunc("/api/vpns/scan", s.handleVPNScan)
+	mux.HandleFunc("/api/vpns/state", s.handleVPNState)
 	mux.HandleFunc("/api/vpns/reassign", s.handleVPNReassign)
 	mux.HandleFunc("/api/vpns/delete", s.handleVPNDelete)
 	mux.HandleFunc("/api/vpns/", s.handleVPNItem)

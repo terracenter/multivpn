@@ -19,6 +19,10 @@
     this.showDeleteModal = true;
   }
 }">
+  <!-- Revisa cada 5 s si una VPN cambió; no recarga mientras hay un formulario en uso -->
+  <div hx-get="/api/vpns/state?seen={{.StateKey}}"
+       hx-trigger="every 5s [document.visibilityState === 'visible' && !document.querySelector('[data-modal-open]') && !document.activeElement.matches('input, select, textarea')]"
+       hx-swap="none" class="hidden"></div>
   {{if .DetectError}}
   <div role="alert" class="text-sm rounded-xl px-4 py-3 border bg-rose-500/10 text-rose-300 border-rose-500/30">No se pudieron leer las VPN de este equipo: {{.DetectError}}</div>
   {{end}}
@@ -153,6 +157,7 @@
   <!-- Modal: Eliminación y Reasignación Asistida de VPN -->
   <div class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
        x-show="showDeleteModal"
+       :data-modal-open="showDeleteModal"
        x-cloak
        style="display: none;"
        @keydown.escape.window="showDeleteModal = false">
