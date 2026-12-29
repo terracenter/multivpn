@@ -181,6 +181,7 @@
       <form hx-post="/api/vpns/delete"
             hx-target="#dashboard-area"
             hx-swap="outerHTML"
+            @htmx:config-request="$event.detail.path = actionType === 'reassign' ? '/api/vpns/reassign' : '/api/vpns/delete'"
             @htmx:after-request="showDeleteModal = false"
             class="space-y-4">
         <input type="hidden" name="id" :value="deleteID">
@@ -232,7 +233,6 @@
           </button>
           
           <button type="submit"
-                  :hx-post="actionType === 'reassign' ? '/api/vpns/reassign' : '/api/vpns/delete'"
                   class="bg-rose-600 hover:bg-rose-500 text-white px-5 py-2 rounded-xl text-xs font-semibold transition-colors shadow-md shadow-rose-600/20 cursor-pointer">
             Confirmar y Eliminar
           </button>
