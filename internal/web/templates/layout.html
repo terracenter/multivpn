@@ -208,7 +208,7 @@
       const state = document.getElementById('vpn-state');
       if (!state) return '';
       const cards = document.querySelectorAll('[data-vpn-state]');
-      return [state.dataset.readError, ...Array.from(cards, c => c.dataset.vpnState)].join(',');
+      return [state.dataset.readError, ...Array.from(cards, c => c.dataset.vpnState), document.getElementById('stat-active').dataset.active].join(',');
     }
     // Los avisos sobreviven a la recarga mientras su VPN no cambie de estado.
     function keepNotices() {

@@ -394,13 +394,19 @@ func (s *Server) liveConnections() ([]models.Connection, *models.Stats, error) {
 	return conns, stats, liveErr
 }
 
-// stateKey resume lo que la pantalla muestra: si falló la lectura y el estado de
-// cada tarjeta. El navegador arma la misma clave con las tarjetas que tiene a la vista.
+// stateKey resume lo que la pantalla muestra: si falló la lectura, el estado de
+// cada tarjeta y el contador de VPN activas. El navegador arma la misma clave con
+// las tarjetas y el contador que tiene a la vista (layout.html, seen()).
 func stateKey(conns []models.Connection, liveErr error) string {
 	parts := []string{strconv.FormatBool(liveErr != nil)}
+	active := 0
 	for _, c := range conns {
 		parts = append(parts, c.StateToken())
+		if c.IsActive {
+			active++
+		}
 	}
+	parts = append(parts, strconv.Itoa(active))
 	return strings.Join(parts, ",")
 }
 

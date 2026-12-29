@@ -141,7 +141,7 @@
 {{end}}
 
 {{define "stat_active"}}
-<div id="stat-active" class="flex items-center gap-2 mt-1"{{if .OOB}} hx-swap-oob="true"{{end}}>
+<div id="stat-active" data-active="{{.Stats.ActiveVPNs}}" class="flex items-center gap-2 mt-1"{{if .OOB}} hx-swap-oob="true"{{end}}>
   <span class="text-2xl font-bold text-white">{{.Stats.ActiveVPNs}}</span>
   {{if gt .Stats.ActiveVPNs 0}}
     <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
