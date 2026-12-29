@@ -73,6 +73,9 @@ const windowsCacheTTL = 2 * time.Second
 // windowsQueryTimeout corta una consulta de PowerShell colgada.
 const windowsQueryTimeout = 15 * time.Second
 
+// rasdialTimeout corta una conexión colgada.
+const rasdialTimeout = 60 * time.Second
+
 type windowsSnapshot struct {
 	Adapters []struct {
 		Name        string
@@ -95,14 +98,16 @@ type windowsSnapshot struct {
 type WindowsManager struct {
 	mu     sync.Mutex
 	query  func() ([]byte, error)
+	dial   func(args ...string) ([]byte, error)
 	cached []models.Connection
+	native map[string]bool // VPN creadas en Windows; las únicas que controla rasdial
 	err    error
 	readAt time.Time
 }
 
 // NewWindowsManager crea el gestor de Windows.
 func NewWindowsManager() *WindowsManager {
-	return &WindowsManager{query: runWindowsQuery}
+	return &WindowsManager{query: runWindowsQuery, dial: runRasdial}
 }
 
 func runWindowsQuery() ([]byte, error) {
@@ -119,6 +124,32 @@ func runWindowsQuery() ([]byte, error) {
 		return nil, fmt.Errorf("error consultando Windows con PowerShell: %s (%w)", strings.TrimSpace(stderr.String()), err)
 	}
 	return out, nil
+}
+
+func runRasdial(args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), rasdialTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "rasdial.exe", args...).CombinedOutput()
+	if ctx.Err() != nil {
+		return out, fmt.Errorf("rasdial no respondió en %s", rasdialTimeout)
+	}
+	return out, err
+}
+
+// nativeNames devuelve las VPN creadas en Windows que trae la consulta.
+func nativeNames(raw []byte) map[string]bool {
+	var snap windowsSnapshot
+	raw = bytes.TrimPrefix(bytes.TrimSpace(raw), []byte("\xef\xbb\xbf"))
+	names := make(map[string]bool)
+	if json.Unmarshal(raw, &snap) != nil {
+		return names
+	}
+	for _, v := range snap.Native {
+		if v.Name != "" {
+			names[v.Name] = true
+		}
+	}
+	return names
 }
 
 // parseWindowsSnapshot convierte la salida de windowsQuery en conexiones VPN.
@@ -217,10 +248,12 @@ func (m *WindowsManager) ScanConnections() ([]models.Connection, error) {
 }
 
 func (m *WindowsManager) read() ([]models.Connection, error) {
+	m.native = nil
 	raw, err := m.query()
 	if err != nil {
 		return nil, err
 	}
+	m.native = nativeNames(raw)
 	return parseWindowsSnapshot(raw)
 }
 
@@ -256,13 +289,33 @@ func (m *WindowsManager) HasDefaultGatewayRisk(connName string) (bool, error) {
 // ShieldConnection no está disponible en Windows todavía.
 func (m *WindowsManager) ShieldConnection(string) error { return ErrWindowsReadOnly }
 
-// Up no está disponible en Windows todavía.
-func (m *WindowsManager) Up(models.Connection, []string, models.ResolvedTargets) error {
-	return ErrWindowsReadOnly
+// Up conecta una VPN creada en Windows. Las rutas todavía no se aplican.
+func (m *WindowsManager) Up(conn models.Connection, _ []string, _ models.ResolvedTargets) error {
+	return m.rasdial(conn.Name, conn.Name)
 }
 
-// Down no está disponible en Windows todavía.
-func (m *WindowsManager) Down(string) error { return ErrWindowsReadOnly }
+// Down desconecta una VPN creada en Windows.
+func (m *WindowsManager) Down(connName string) error {
+	return m.rasdial(connName, connName, "/disconnect")
+}
+
+// rasdial ejecuta la orden solo sobre una VPN creada en Windows.
+func (m *WindowsManager) rasdial(connName string, args ...string) error {
+	if _, err := m.ScanConnections(); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.native[connName] {
+		return fmt.Errorf("%q no es una VPN creada en Windows: conéctala o desconéctala desde su propia aplicación", connName)
+	}
+	out, err := m.dial(args...)
+	m.readAt = time.Time{} // el estado cambió: la próxima lectura consulta de nuevo
+	if err != nil {
+		return fmt.Errorf("rasdial falló: %s (%w)", strings.ToValidUTF8(strings.TrimSpace(string(out)), "?"), err)
+	}
+	return nil
+}
 
 // DeleteConnectionProfile no borra nada en Windows.
 func (m *WindowsManager) DeleteConnectionProfile(string) error { return ErrWindowsReadOnly }
