@@ -15,6 +15,7 @@ func TestWindowsUpDownUsesRasdialOnlyForNativeVPN(t *testing.T) {
 		query: func() ([]byte, error) {
 			return []byte(`{"adapters":[],"routes":[],"native":[{"Name":"Oficina","Status":"Disconnected","SplitTunneling":false}],"apps":["Proton VPN 5.1.10"]}`), nil
 		},
+		ps: func(string, ...string) ([]byte, error) { return nil, nil },
 		dial: func(args ...string) ([]byte, error) {
 			calls = append(calls, args)
 			return []byte("salida"), fail

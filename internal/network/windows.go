@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"regexp"
@@ -305,38 +306,110 @@ func (m *WindowsManager) HasDefaultGatewayRisk(connName string) (bool, error) {
 
 // ShieldConnection activa el split tunneling de una VPN creada en Windows.
 func (m *WindowsManager) ShieldConnection(connName string) error {
-	return m.runNative(connName, "Set-VpnConnection -Name $env:MV_NAME -SplitTunneling $true")
+	_, err := m.runNative(connName, func(scope string) string {
+		return "Set-VpnConnection -Name $env:MV_NAME -SplitTunneling $true" + scope
+	})
+	return err
 }
 
-// runNative ejecuta un cmdlet de VpnClient sobre una VPN creada en Windows.
-func (m *WindowsManager) runNative(connName, command string, env ...string) error {
+// runNative ejecuta cmdlets de VpnClient sobre una VPN creada en Windows.
+// scope es " -AllUserConnection" cuando el perfil es de todos los usuarios.
+func (m *WindowsManager) runNative(connName string, build func(scope string) string, env ...string) ([]byte, error) {
 	if _, err := m.ScanConnections(); err != nil {
-		return err
+		return nil, err
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	allUser, ok := m.native[connName]
 	if !ok {
-		return notNativeError(connName)
+		return nil, notNativeError(connName)
 	}
+	scope := ""
 	if allUser {
-		command += " -AllUserConnection"
+		scope = " -AllUserConnection"
 	}
-	out, err := m.ps("$ErrorActionPreference = 'Stop'; "+command, append(env, "MV_NAME="+connName)...)
+	out, err := m.ps("$ErrorActionPreference = 'Stop'; "+build(scope), append(env, "MV_NAME="+connName)...)
 	m.readAt = time.Time{}
 	if err != nil {
-		return fmt.Errorf("PowerShell falló: %s (%w)", strings.ToValidUTF8(strings.TrimSpace(string(out)), "?"), err)
+		return out, fmt.Errorf("PowerShell falló: %s (%w)", strings.ToValidUTF8(strings.TrimSpace(string(out)), "?"), err)
 	}
-	return nil
+	return out, nil
 }
 
 func notNativeError(connName string) error {
 	return fmt.Errorf("%q no es una VPN creada en Windows: contrólala desde su propia aplicación", connName)
 }
 
-// Up conecta una VPN creada en Windows. Las rutas todavía no se aplican.
-func (m *WindowsManager) Up(conn models.Connection, _ []string, _ models.ResolvedTargets) error {
-	return m.rasdial(conn.Name, conn.Name)
+// ipv6RouteFailed marca en la salida del script una ruta IPv6 que Windows rechazó.
+const ipv6RouteFailed = "MV_IPV6_FAIL"
+
+// routePrefixes une las rutas fijas y las IPs de los dominios, validadas y sin repetir.
+func routePrefixes(routes []string, targets models.ResolvedTargets) (v4, v6 []string, err error) {
+	all := append(append(append([]string{}, routes...), targets.IPv4...), targets.IPv6...)
+	seen := map[string]bool{}
+	for _, r := range all {
+		r = strings.TrimSpace(r)
+		if r == "" {
+			continue
+		}
+		cidr := r
+		if !strings.Contains(cidr, "/") {
+			if strings.Contains(cidr, ":") {
+				cidr += "/128"
+			} else {
+				cidr += "/32"
+			}
+		}
+		_, ipNet, err := net.ParseCIDR(cidr)
+		if err != nil {
+			return nil, nil, fmt.Errorf("ruta inválida %q: %w", r, err)
+		}
+		prefix := ipNet.String()
+		if seen[prefix] {
+			continue
+		}
+		seen[prefix] = true
+		if strings.Contains(prefix, ":") {
+			v6 = append(v6, prefix)
+		} else {
+			v4 = append(v4, prefix)
+		}
+	}
+	return v4, v6, nil
+}
+
+// routesScript blinda el perfil y reemplaza sus rutas por las de MV_ROUTES4 y MV_ROUTES6.
+func routesScript(scope string) string {
+	const remove = "Remove-VpnConnectionRoute -ConnectionName $env:MV_NAME -DestinationPrefix "
+	const add = "Add-VpnConnectionRoute -ConnectionName $env:MV_NAME -DestinationPrefix "
+	return "Set-VpnConnection -Name $env:MV_NAME -SplitTunneling $true" + scope + "; " +
+		"foreach ($r in (Get-VpnConnection -Name $env:MV_NAME" + scope + ").Routes) { " +
+		"try { " + remove + "$r.DestinationPrefix" + scope + " } catch {} }; " +
+		"foreach ($p in ($env:MV_ROUTES4 -split ',' | Where-Object { $_ })) { " +
+		"try { " + remove + "$p" + scope + " } catch {}; " + add + "$p" + scope + " }; " +
+		"foreach ($p in ($env:MV_ROUTES6 -split ',' | Where-Object { $_ })) { " +
+		"try { " + remove + "$p" + scope + " } catch {}; " +
+		"try { " + add + "$p" + scope + " } catch { Write-Output '" + ipv6RouteFailed + "' } }"
+}
+
+// Up blinda una VPN creada en Windows, le aplica las rutas y dominios, y la conecta.
+func (m *WindowsManager) Up(conn models.Connection, routes []string, targets models.ResolvedTargets) error {
+	v4, v6, err := routePrefixes(routes, targets)
+	if err != nil {
+		return err
+	}
+	out, err := m.runNative(conn.Name, routesScript,
+		"MV_ROUTES4="+strings.Join(v4, ","), "MV_ROUTES6="+strings.Join(v6, ","))
+	if err != nil {
+		return err
+	}
+	if err := m.rasdial(conn.Name, conn.Name); err != nil {
+		return err
+	}
+	if bytes.Contains(out, []byte(ipv6RouteFailed)) {
+		return &WarnError{Msg: "VPN conectada, pero Windows rechazó una o más rutas IPv6: ese tráfico no pasa por la VPN"}
+	}
+	return nil
 }
 
 // Down desconecta una VPN creada en Windows.
