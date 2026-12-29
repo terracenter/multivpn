@@ -1,5 +1,5 @@
 {{define "vpn_card"}}
-<div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 hover:border-slate-700/80 transition-all shadow-xl flex flex-col justify-between space-y-4" id="vpn-card-{{.Name}}">
+<div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 hover:border-slate-700/80 transition-all shadow-xl flex flex-col justify-between space-y-4" id="vpn-card-{{.Name}}" data-vpn-card>
   <div class="space-y-3">
     <!-- Encabezado de la Tarjeta -->
     <div class="flex items-start justify-between gap-3">
@@ -51,7 +51,14 @@
 
     <!-- Indicador de Split-Tunneling y Seguridad -->
     <div>
-      {{if .HasDefaultGateway}}
+      {{if readOnly}}
+        <div class="rounded-xl p-2.5 border text-xs {{if .HasDefaultGateway}}bg-amber-500/10 border-amber-500/20 text-amber-300{{else}}bg-slate-950/60 border-slate-800 text-slate-300{{end}}">
+          {{if and .HasDefaultGateway .IsActive}}Se lleva todo el internet de este equipo
+          {{else if .HasDefaultGateway}}Al conectarse, se llevará todo el internet
+          {{else if .IsActive}}No se lleva todo el internet (IPv4)
+          {{else}}Desconectada{{end}}
+        </div>
+      {{else if .HasDefaultGateway}}
         <div class="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 flex items-center justify-between text-xs text-amber-300">
           <div class="flex items-center gap-2">
             <svg class="w-4 h-4 text-amber-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -64,7 +71,7 @@
           </div>
           <button class="bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex-shrink-0"
                   hx-post="/api/vpns/shield?name={{.Name}}"
-                  hx-target="#vpn-card-{{.Name}}"
+                  hx-target="closest [data-vpn-card]"
                   hx-swap="outerHTML">
             Blindar
           </button>
@@ -87,10 +94,20 @@
 
   <!-- Botones de Acción -->
   <div class="pt-2">
-    {{if .IsActive}}
+    {{if readOnly}}
+      <div class="flex items-center gap-2">
+        <p class="flex-1 text-[11px] text-slate-500 m-0">Solo lectura: conecta o desconecta desde la aplicación de tu VPN.</p>
+        {{if not .IsActive}}
+        <button type="button"
+                @click="openDeleteModal({{.ID}}, '{{.Name}}', {{.RouteCount}}, {{.DomainCount}})"
+                class="bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 border border-slate-700/80 px-3 py-2 rounded-xl text-xs cursor-pointer flex-shrink-0"
+                title="Quitar de la lista de MultiVPN">Quitar</button>
+        {{end}}
+      </div>
+    {{else if .IsActive}}
       <button class="w-full bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 py-2.5 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-2"
               hx-post="/api/vpns/down?name={{.Name}}"
-              hx-target="#vpn-card-{{.Name}}"
+              hx-target="closest [data-vpn-card]"
               hx-swap="outerHTML">
         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -101,7 +118,7 @@
       <div class="flex items-center gap-2">
         <button class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-2.5 rounded-xl text-sm font-semibold transition-all shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2"
                 hx-post="/api/vpns/up?name={{.Name}}"
-                hx-target="#vpn-card-{{.Name}}"
+                hx-target="closest [data-vpn-card]"
                 hx-swap="outerHTML">
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />

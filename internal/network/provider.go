@@ -28,3 +28,9 @@ type VPNProvider interface {
 	// DeleteConnectionProfile elimina el perfil de conexión del gestor del sistema (ej: nmcli)
 	DeleteConnectionProfile(connName string) error
 }
+
+// IsReadOnly indica si el proveedor solo detecta y muestra, sin modificar nada.
+func IsReadOnly(p VPNProvider) bool {
+	r, ok := p.(interface{ ReadOnly() bool })
+	return ok && r.ReadOnly()
+}

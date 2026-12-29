@@ -133,7 +133,11 @@ func runCLIStatus(store *db.Storage, netMgr network.VPNProvider, version string)
 	}
 
 	for _, c := range conns {
-		active, _ := netMgr.IsConnectionActive(c.Name)
+		active, err := netMgr.IsConnectionActive(c.Name)
+		if err != nil {
+			fmt.Printf("[ERROR] No se pudieron leer las VPN de este equipo: %v\n", err)
+			return
+		}
 		hasRisk, _ := netMgr.HasDefaultGatewayRisk(c.Name)
 
 		status := "⚪ Inactiva"
@@ -144,6 +148,12 @@ func runCLIStatus(store *db.Storage, netMgr network.VPNProvider, version string)
 		shieldStatus := "🛡️ Split-Tunneling OK"
 		if hasRisk {
 			shieldStatus = "⚠️ RIESGO: Default Gateway Activo"
+		}
+		if network.IsReadOnly(netMgr) {
+			shieldStatus = "No se lleva todo el internet"
+			if hasRisk {
+				shieldStatus = "⚠️ Se lleva todo el internet"
+			}
 		}
 
 		tipo := c.Type
@@ -246,6 +256,10 @@ func runCLIScan(store *db.Storage, netMgr network.VPNProvider) {
 			empresa = "trabajo"
 		}
 		_, _ = store.UpsertConnection(d.Name, d.Type, empresa, isSalida)
+		if network.IsReadOnly(netMgr) {
+			fmt.Printf("[OK] Detectada: %s (%s)\n", d.Name, d.Type)
+			continue
+		}
 		if err := netMgr.ShieldConnection(d.Name); err != nil {
 			fmt.Printf("[AVISO] Detectada sin blindar: %s (%s): %v\n", d.Name, d.Type, err)
 			continue
@@ -266,7 +280,7 @@ USO:
   multivpn up --all           Levanta todas las VPNs administradas
   multivpn down [nombre]      Desconecta una VPN o todas (--all)
   multivpn shield [nombre]    Aplica blindaje de Split-Tunneling a una o todas las VPNs
-  multivpn scan               Escanea y sincroniza perfiles de NetworkManager con SQLite
+  multivpn scan               Escanea y sincroniza las VPN del sistema con SQLite
   multivpn version            Muestra la versión actual y plataforma
   multivpn help               Muestra este mensaje de ayuda`)
 }

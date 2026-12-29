@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"path"
 
 	"github.com/terracenter/multivpn/internal/config"
 	"github.com/terracenter/multivpn/internal/db"
@@ -49,62 +50,68 @@ func NewServer(cfg *config.Config, store *db.Storage, netMgr network.VPNProvider
 
 func (s *Server) parseTemplates() error {
 	// Parsear Dashboard
-	tDash, err := template.ParseFS(templateFS, "templates/layout.html", "templates/dashboard.html", "templates/vpn_card.html")
+	tDash, err := s.parse("templates/layout.html", "templates/dashboard.html", "templates/vpn_card.html")
 	if err != nil {
 		return err
 	}
 	s.templates["dashboard"] = tDash
 
 	// Parsear Tarjeta individual de VPN (para swaps HTMX)
-	tCard, err := template.ParseFS(templateFS, "templates/vpn_card.html")
+	tCard, err := s.parse("templates/vpn_card.html")
 	if err != nil {
 		return err
 	}
 	s.templates["vpn_card"] = tCard
 
 	// Parsear Rutas
-	tRoutes, err := template.ParseFS(templateFS, "templates/layout.html", "templates/routes.html", "templates/route_rows.html")
+	tRoutes, err := s.parse("templates/layout.html", "templates/routes.html", "templates/route_rows.html")
 	if err != nil {
 		return err
 	}
 	s.templates["routes"] = tRoutes
 
 	// Parsear Filas de Rutas (para respuestas parciales HTMX)
-	tRouteRows, err := template.ParseFS(templateFS, "templates/route_rows.html")
+	tRouteRows, err := s.parse("templates/route_rows.html")
 	if err != nil {
 		return err
 	}
 	s.templates["route_rows"] = tRouteRows
 
 	// Parsear Dominios
-	tDomains, err := template.ParseFS(templateFS, "templates/layout.html", "templates/domains.html", "templates/domain_rows.html")
+	tDomains, err := s.parse("templates/layout.html", "templates/domains.html", "templates/domain_rows.html")
 	if err != nil {
 		return err
 	}
 	s.templates["domains"] = tDomains
 
 	// Parsear Filas de Dominios (para respuestas parciales HTMX)
-	tDomainRows, err := template.ParseFS(templateFS, "templates/domain_rows.html")
+	tDomainRows, err := s.parse("templates/domain_rows.html")
 	if err != nil {
 		return err
 	}
 	s.templates["domain_rows"] = tDomainRows
 
 	// Parsear Búsqueda Completa
-	tSearch, err := template.ParseFS(templateFS, "templates/layout.html", "templates/search.html")
+	tSearch, err := s.parse("templates/layout.html", "templates/search.html")
 	if err != nil {
 		return err
 	}
 	s.templates["search"] = tSearch
 
 	// Parsear Búsqueda Rápida (Modal)
-	tSearchQuick, err := template.ParseFS(templateFS, "templates/search_quick.html")
+	tSearchQuick, err := s.parse("templates/search_quick.html")
 	if err != nil {
 		return err
 	}
 	s.templates["search_quick"] = tSearchQuick
 
 	return nil
+}
+
+// parse analiza las plantillas con las funciones que dependen del sistema.
+func (s *Server) parse(files ...string) (*template.Template, error) {
+	funcs := template.FuncMap{"readOnly": func() bool { return network.IsReadOnly(s.netMgr) }}
+	return template.New(path.Base(files[0])).Funcs(funcs).ParseFS(templateFS, files...)
 }
 
 // Start levanta el servidor HTTP local

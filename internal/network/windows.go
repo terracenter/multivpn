@@ -5,6 +5,7 @@ package network
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,10 +31,13 @@ $v = @(@(Get-VpnConnection -ErrorAction SilentlyContinue) + @(Get-VpnConnection 
 ConvertTo-Json -Compress -Depth 3 -InputObject @{ adapters = $a; routes = $r; native = $v }`
 
 // vpnAdapterPattern reconoce un adaptador de VPN por su nombre o descripción.
-var vpnAdapterPattern = regexp.MustCompile(`(?i)vpn|wireguard|wintun|tap-windows|tailscale|zerotier|forti|anyconnect|globalprotect|pangp|zscaler|juniper|check point|sonicwall`)
+var vpnAdapterPattern = regexp.MustCompile(`(?i)vpn|wireguard|wintun|tap-windows|tailscale|zerotier|forti|anyconnect|globalprotect|pangp|zscaler|juniper|check point|sonicwall|nordlynx|mullvad|warp|surfshark`)
 
 // windowsCacheTTL evita lanzar PowerShell una vez por cada dato de cada tarjeta.
 const windowsCacheTTL = 2 * time.Second
+
+// windowsQueryTimeout corta una consulta de PowerShell colgada.
+const windowsQueryTimeout = 15 * time.Second
 
 type windowsSnapshot struct {
 	Adapters []struct {
@@ -57,6 +61,7 @@ type WindowsManager struct {
 	mu     sync.Mutex
 	query  func() ([]byte, error)
 	cached []models.Connection
+	err    error
 	readAt time.Time
 }
 
@@ -66,7 +71,9 @@ func NewWindowsManager() *WindowsManager {
 }
 
 func runWindowsQuery() ([]byte, error) {
-	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", windowsQuery)
+	ctx, cancel := context.WithTimeout(context.Background(), windowsQueryTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", windowsQuery)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -137,20 +144,23 @@ func (m *WindowsManager) ScanConnections() ([]models.Connection, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if !m.readAt.IsZero() && time.Since(m.readAt) < windowsCacheTTL {
-		return append([]models.Connection(nil), m.cached...), nil
+	if m.readAt.IsZero() || time.Since(m.readAt) >= windowsCacheTTL {
+		m.cached, m.err = m.read()
+		m.readAt = time.Now()
 	}
+	return append([]models.Connection(nil), m.cached...), m.err
+}
+
+func (m *WindowsManager) read() ([]models.Connection, error) {
 	raw, err := m.query()
 	if err != nil {
 		return nil, err
 	}
-	conns, err := parseWindowsSnapshot(raw)
-	if err != nil {
-		return nil, err
-	}
-	m.cached, m.readAt = conns, time.Now()
-	return append([]models.Connection(nil), conns...), nil
+	return parseWindowsSnapshot(raw)
 }
+
+// ReadOnly indica que en Windows solo se detecta y se muestra.
+func (m *WindowsManager) ReadOnly() bool { return true }
 
 // find devuelve la conexión detectada con ese nombre; si no existe, una vacía (inactiva).
 func (m *WindowsManager) find(connName string) (models.Connection, error) {

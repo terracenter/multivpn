@@ -32,6 +32,7 @@ type pageData struct {
 	Domains       []models.Domain
 	VPNFilters    []VPNFilter
 	SearchResults *models.SearchResults
+	DetectError   string
 }
 
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
@@ -44,8 +45,12 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	stats, _ := s.store.GetStats()
 
 	// Actualizar estados en vivo
+	var detectError string
 	for i := range conns {
-		active, _ := s.netMgr.IsConnectionActive(conns[i].Name)
+		active, err := s.netMgr.IsConnectionActive(conns[i].Name)
+		if err != nil {
+			detectError = err.Error()
+		}
 		hasRisk, _ := s.netMgr.HasDefaultGatewayRisk(conns[i].Name)
 		conns[i].IsActive = active
 		conns[i].HasDefaultGateway = hasRisk
@@ -61,6 +66,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		DBPath:      s.cfg.DBPath,
 		Stats:       stats,
 		Connections: conns,
+		DetectError: detectError,
 	}
 
 	_ = s.templates["dashboard"].ExecuteTemplate(w, "layout", data)
@@ -214,10 +220,13 @@ func (s *Server) handleVPNShield(w http.ResponseWriter, r *http.Request) {
 // handleVPNShieldAll aplica blindaje a todas las conexiones registradas
 func (s *Server) handleVPNShieldAll(w http.ResponseWriter, r *http.Request) {
 	conns, _ := s.store.GetConnections()
+	notices := map[string]error{}
 	for _, c := range conns {
-		_ = s.netMgr.ShieldConnection(c.Name)
+		if err := s.netMgr.ShieldConnection(c.Name); err != nil {
+			notices[c.Name] = err
+		}
 	}
-	w.WriteHeader(http.StatusOK)
+	s.renderDashboardFragment(w, notices)
 }
 
 // handleVPNUpAll conecta todas las VPNs
@@ -258,10 +267,13 @@ func (s *Server) handleVPNScan(w http.ResponseWriter, r *http.Request) {
 			}
 			_, _ = s.store.UpsertConnection(d.Name, d.Type, empresa, isSalida)
 			// Auto-blindar al detectar para proteger el gateway
-			_ = s.netMgr.ShieldConnection(d.Name)
+			// En solo lectura no hay nada que blindar
+			if !network.IsReadOnly(s.netMgr) {
+				_ = s.netMgr.ShieldConnection(d.Name)
+			}
 		}
 	}
-	s.renderDashboardFragment(w, nil)
+	s.renderDashboard(w, nil, err)
 }
 
 // handleVPNDelete elimina una VPN directamente (y opcionalmente en NetworkManager)
@@ -370,10 +382,18 @@ func (s *Server) handleVPNItem(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renderDashboardFragment(w http.ResponseWriter, notices map[string]error) {
+	s.renderDashboard(w, notices, nil)
+}
+
+// renderDashboard pinta el fragmento; detectErr es el fallo al leer las VPN del sistema.
+func (s *Server) renderDashboard(w http.ResponseWriter, notices map[string]error, detectErr error) {
 	conns, _ := s.store.GetConnections()
 	stats, _ := s.store.GetStats()
 	for i := range conns {
-		active, _ := s.netMgr.IsConnectionActive(conns[i].Name)
+		active, err := s.netMgr.IsConnectionActive(conns[i].Name)
+		if err != nil {
+			detectErr = err
+		}
 		hasRisk, _ := s.netMgr.HasDefaultGatewayRisk(conns[i].Name)
 		conns[i].IsActive = active
 		conns[i].HasDefaultGateway = hasRisk
@@ -386,6 +406,9 @@ func (s *Server) renderDashboardFragment(w http.ResponseWriter, notices map[stri
 	data := pageData{
 		Stats:       stats,
 		Connections: conns,
+	}
+	if detectErr != nil {
+		data.DetectError = detectErr.Error()
 	}
 	_ = s.templates["dashboard"].ExecuteTemplate(w, "content", data)
 }
