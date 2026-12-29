@@ -18,6 +18,9 @@
 - [x] WebUI local con SQLite, rutas y dominios por VPN.
 - [x] Blindaje de Default Gateway (split-tunneling estricto) sobre NetworkManager.
 - [ ] Soporte de Windows (WIP).
+  - [ ] Windows: agregar dominios e IP a una VPN, igual que en Linux.
+  - [ ] Windows: blindaje (split-tunneling): el usuario navega por su conexión local y solo las rutas declaradas van por la VPN.
+  - [ ] Windows: conectar y desconectar la VPN, donde sea posible.
 - [ ] Soporte de BSD (WIP).
 
 ## Fase 2 — Publicación y mejoras
@@ -41,6 +44,13 @@ Motivo: con SQLite cada equipo tiene sus propios datos (las rutas cargadas en un
 - [ ] Documentar en README y en la ficha del vault.
 - [ ] **[D]** Definir cómo llegan los equipos al PostgreSQL (IP directa con `pg_hba.conf` restringido, túnel SSH o VPN).
 - [ ] Validación global de duplicados (IP o dominio repetido entre VPNs) sobre la base compartida; un `UNIQUE` global es cambio de esquema y requiere aprobación.
+
+## Firma y publicación segura (pendiente, después de la paridad de Windows)
+
+- [ ] Elegir la firma del ejecutable de Windows (SignPath Foundation, certificado OV, o sin firma de Windows).
+- [ ] Clave GPG propia de multivpn (la genera el autor) y firma de `SHA256SUMS`.
+- [ ] Releases inmutables en GitHub y verificación de la descarga en `install.sh`.
+- [ ] Guía para entornos con controlador de dominio (re-firma con AD CS y regla de editor por GPO/AppLocker).
 
 ## Bloqueos
 
