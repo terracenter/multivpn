@@ -4,7 +4,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -149,7 +148,7 @@ func runCLIStatus(store *db.Storage, netMgr network.VPNProvider, version string)
 		if hasRisk {
 			shieldStatus = "⚠️ RIESGO: Default Gateway Activo"
 		}
-		if network.IsReadOnly(netMgr) {
+		if network.IsExternal(netMgr, c.Name) {
 			shieldStatus = "No se lleva todo el internet"
 			if hasRisk {
 				shieldStatus = "⚠️ Se lleva todo el internet"
@@ -178,6 +177,9 @@ func runCLIUp(args []string, store *db.Storage, netMgr network.VPNProvider) {
 	conns, _ := store.GetConnections()
 
 	for _, c := range conns {
+		if target == "--all" && network.IsExternal(netMgr, c.Name) {
+			continue
+		}
 		if target == "--all" || strings.EqualFold(c.Name, target) {
 			fmt.Printf("[*] Levantando VPN: %s...\n", c.Name)
 			dbRoutes, _ := store.GetRoutes(c.ID, "")
@@ -213,16 +215,27 @@ func runCLIDown(args []string, store *db.Storage, netMgr network.VPNProvider) {
 	}
 
 	conns, _ := store.GetConnections()
+	failed := false
 	for _, c := range conns {
-		if target == "--all" || strings.EqualFold(c.Name, target) {
-			fmt.Printf("[*] Desconectando: %s...\n", c.Name)
-			if err := netMgr.Down(c.Name); errors.Is(err, network.ErrWindowsReadOnly) {
-				fmt.Printf("[ERROR] %s: %v\n", c.Name, err)
-				return
+		if target == "--all" {
+			if network.IsExternal(netMgr, c.Name) {
+				continue
 			}
+			if active, _ := netMgr.IsConnectionActive(c.Name); !active {
+				continue
+			}
+		} else if !strings.EqualFold(c.Name, target) {
+			continue
+		}
+		fmt.Printf("[*] Desconectando: %s...\n", c.Name)
+		if err := netMgr.Down(c.Name); err != nil {
+			fmt.Printf("[ERROR] %s: %v\n", c.Name, err)
+			failed = true
 		}
 	}
-	fmt.Println("[OK] Desconexión completada.")
+	if !failed {
+		fmt.Println("[OK] Desconexión completada.")
+	}
 }
 
 func runCLIShield(args []string, store *db.Storage, netMgr network.VPNProvider) {
@@ -233,6 +246,9 @@ func runCLIShield(args []string, store *db.Storage, netMgr network.VPNProvider) 
 
 	conns, _ := store.GetConnections()
 	for _, c := range conns {
+		if target == "--all" && network.IsExternal(netMgr, c.Name) {
+			continue
+		}
 		if target == "--all" || strings.EqualFold(c.Name, target) {
 			fmt.Printf("[*] Aplicando blindaje Split-Tunneling a: %s...\n", c.Name)
 			if err := netMgr.ShieldConnection(c.Name); err != nil {
@@ -259,7 +275,7 @@ func runCLIScan(store *db.Storage, netMgr network.VPNProvider) {
 			empresa = "trabajo"
 		}
 		_, _ = store.UpsertConnection(d.Name, d.Type, empresa, isSalida)
-		if network.IsReadOnly(netMgr) {
+		if network.IsExternal(netMgr, d.Name) {
 			fmt.Printf("[OK] Detectada: %s (%s)\n", d.Name, d.Type)
 			continue
 		}

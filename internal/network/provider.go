@@ -29,8 +29,8 @@ type VPNProvider interface {
 	DeleteConnectionProfile(connName string) error
 }
 
-// IsReadOnly indica si el proveedor solo detecta y muestra, sin modificar nada.
-func IsReadOnly(p VPNProvider) bool {
-	r, ok := p.(interface{ ReadOnly() bool })
-	return ok && r.ReadOnly()
+// IsExternal indica si la VPN la controla otra aplicación y aquí solo se muestra.
+func IsExternal(p VPNProvider, connName string) bool {
+	e, ok := p.(interface{ External(string) bool })
+	return ok && e.External(connName)
 }

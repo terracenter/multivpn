@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -19,9 +18,6 @@ import (
 
 	"github.com/terracenter/multivpn/internal/models"
 )
-
-// ErrWindowsReadOnly se devuelve en las acciones que en Windows aún no existen.
-var ErrWindowsReadOnly = errors.New("en Windows MultiVPN todavía solo detecta y muestra el estado; usa la aplicación de tu VPN para esta acción")
 
 // windowsQuery lee adaptadores, rutas por defecto y VPN nativas. No modifica nada.
 // Solo usa comillas simples: viaja como un único argumento de powershell.exe.
@@ -97,7 +93,8 @@ type windowsSnapshot struct {
 	Apps []string `json:"apps"`
 }
 
-// WindowsManager implementa VPNProvider en Windows en modo de solo lectura.
+// WindowsManager implementa VPNProvider en Windows. Controla las VPN creadas en
+// Windows; las VPN de aplicación solo se detectan y se muestran.
 type WindowsManager struct {
 	mu     sync.Mutex
 	query  func() ([]byte, error)
@@ -275,8 +272,15 @@ func (m *WindowsManager) read() ([]models.Connection, error) {
 	return parseWindowsSnapshot(raw)
 }
 
-// ReadOnly indica que en Windows solo se detecta y se muestra.
-func (m *WindowsManager) ReadOnly() bool { return true }
+// External indica que la VPN no se creó en Windows: la controla su propia
+// aplicación. Si la consulta falla, se trata como externa.
+func (m *WindowsManager) External(connName string) bool {
+	_, _ = m.ScanConnections()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, native := m.native[connName]
+	return !native
+}
 
 // find devuelve la conexión detectada con ese nombre; si no existe, una vacía (inactiva).
 func (m *WindowsManager) find(connName string) (models.Connection, error) {

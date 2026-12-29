@@ -51,7 +51,7 @@
 
     <!-- Indicador de Split-Tunneling y Seguridad -->
     <div>
-      {{if readOnly}}
+      {{if .External}}
         <div class="rounded-xl p-2.5 border text-xs {{if .HasDefaultGateway}}bg-amber-500/10 border-amber-500/20 text-amber-300{{else}}bg-slate-950/60 border-slate-800 text-slate-300{{end}}">
           {{if and .HasDefaultGateway .IsActive}}Se lleva todo el internet de este equipo
           {{else if .HasDefaultGateway}}Al conectarse, se llevará todo el internet
@@ -66,7 +66,7 @@
             </svg>
             <div>
               <strong class="font-semibold">Riesgo de Fuga:</strong>
-              <p class="text-[11px] text-amber-400/80 m-0">Default Gateway activo en NM</p>
+              <p class="text-[11px] text-amber-400/80 m-0">Esta VPN se lleva todo el internet</p>
             </div>
           </div>
           <button class="bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex-shrink-0"
@@ -82,7 +82,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
           </svg>
           <span class="text-slate-300 font-medium">Split-Tunneling Blindado</span>
-          <span class="text-[11px] text-slate-500 ml-auto">never-default: yes</span>
+          <span class="text-[11px] text-slate-500 ml-auto">Internet por tu conexión</span>
         </div>
       {{end}}
     </div>
@@ -94,9 +94,9 @@
 
   <!-- Botones de Acción -->
   <div class="pt-2">
-    {{if readOnly}}
+    {{if .External}}
       <div class="flex items-center gap-2">
-        <p class="flex-1 text-[11px] text-slate-500 m-0">Solo lectura: conecta o desconecta desde la aplicación de tu VPN.</p>
+        <p class="flex-1 text-[11px] text-slate-500 m-0">Conecta o desconecta desde la aplicación de tu VPN.</p>
         {{if not .IsActive}}
         <button type="button"
                 @click="openDeleteModal({{.ID}}, '{{.Name}}', {{.RouteCount}}, {{.DomainCount}})"

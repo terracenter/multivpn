@@ -21,7 +21,9 @@ type Connection struct {
 	RouteCount        int    `json:"route_count"`
 	DomainCount       int    `json:"domain_count"`
 	Notice            string `json:"-"` // Aviso o error de la última acción (no se persiste)
-	NoticeIsError     bool   `json:"-"`
+	// External: la VPN la controla su propia aplicación; MultiVPN solo la muestra.
+	External      bool `json:"external,omitempty"`
+	NoticeIsError bool `json:"-"`
 }
 
 // Route representa una ruta estática (IP/CIDR) asociada a una VPN

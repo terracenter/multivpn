@@ -171,6 +171,9 @@ func (s *Server) handleVPNShieldAll(w http.ResponseWriter, r *http.Request) {
 	conns, _ := s.store.GetConnections()
 	notices := map[string]error{}
 	for _, c := range conns {
+		if network.IsExternal(s.netMgr, c.Name) {
+			continue
+		}
 		if err := s.netMgr.ShieldConnection(c.Name); err != nil {
 			notices[c.Name] = err
 		}
@@ -183,6 +186,9 @@ func (s *Server) handleVPNUpAll(w http.ResponseWriter, r *http.Request) {
 	conns, _ := s.store.GetConnections()
 	notices := map[string]error{}
 	for _, c := range conns {
+		if network.IsExternal(s.netMgr, c.Name) {
+			continue
+		}
 		if err := s.bringUp(c); err != nil {
 			notices[c.Name] = err
 		}
@@ -197,6 +203,9 @@ func (s *Server) handleVPNDownAll(w http.ResponseWriter, r *http.Request) {
 	conns, _ := s.store.GetConnections()
 	notices := map[string]error{}
 	for _, c := range conns {
+		if network.IsExternal(s.netMgr, c.Name) {
+			continue
+		}
 		if err := s.netMgr.Down(c.Name); err != nil {
 			notices[c.Name] = err
 		}
@@ -216,8 +225,8 @@ func (s *Server) handleVPNScan(w http.ResponseWriter, r *http.Request) {
 			}
 			_, _ = s.store.UpsertConnection(d.Name, d.Type, empresa, isSalida)
 			// Auto-blindar al detectar para proteger el gateway
-			// En solo lectura no hay nada que blindar
-			if !network.IsReadOnly(s.netMgr) {
+			// Las VPN de otra aplicación no se pueden blindar desde aquí
+			if !network.IsExternal(s.netMgr, d.Name) {
 				_ = s.netMgr.ShieldConnection(d.Name)
 			}
 		}
@@ -255,11 +264,12 @@ func (s *Server) handleVPNDelete(w http.ResponseWriter, r *http.Request) {
 
 	_ = s.store.DeleteConnection(id)
 
-	if deleteNM && connName != "" {
-		_ = s.netMgr.DeleteConnectionProfile(connName)
+	var delErr error
+	if deleteNM && connName != "" && !network.IsExternal(s.netMgr, connName) {
+		delErr = s.netMgr.DeleteConnectionProfile(connName)
 	}
 
-	s.renderDashboardFragment(w, nil)
+	s.renderDashboard(w, nil, delErr)
 }
 
 // handleVPNReassign reasigna rutas y dominios de una VPN a otra y luego elimina la VPN de origen
@@ -387,6 +397,7 @@ func (s *Server) liveConnections() ([]models.Connection, *models.Stats, error) {
 		hasRisk, _ := s.netMgr.HasDefaultGatewayRisk(conns[i].Name)
 		conns[i].IsActive = active
 		conns[i].HasDefaultGateway = hasRisk
+		conns[i].External = network.IsExternal(s.netMgr, conns[i].Name)
 		if active {
 			stats.ActiveVPNs++
 		}

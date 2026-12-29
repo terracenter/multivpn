@@ -110,7 +110,7 @@ func (s *Server) parseTemplates() error {
 
 // parse analiza las plantillas con las funciones que dependen del sistema.
 func (s *Server) parse(files ...string) (*template.Template, error) {
-	funcs := template.FuncMap{"readOnly": func() bool { return network.IsReadOnly(s.netMgr) }}
+	funcs := template.FuncMap{}
 	return template.New(path.Base(files[0])).Funcs(funcs).ParseFS(templateFS, files...)
 }
 
