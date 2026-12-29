@@ -77,6 +77,9 @@ func runWindowsQuery() ([]byte, error) {
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
+	if ctx.Err() != nil {
+		return nil, fmt.Errorf("PowerShell no respondió en %s", windowsQueryTimeout)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("error consultando Windows con PowerShell: %s (%w)", strings.TrimSpace(stderr.String()), err)
 	}

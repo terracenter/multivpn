@@ -153,6 +153,9 @@ func runCLIStatus(store *db.Storage, netMgr network.VPNProvider, version string)
 			shieldStatus = "No se lleva todo el internet"
 			if hasRisk {
 				shieldStatus = "⚠️ Se lleva todo el internet"
+				if !active {
+					shieldStatus = "Al conectarse, se llevará todo el internet"
+				}
 			}
 		}
 
