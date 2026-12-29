@@ -265,11 +265,23 @@ func (s *Server) handleVPNDelete(w http.ResponseWriter, r *http.Request) {
 	_ = s.store.DeleteConnection(id)
 
 	var delErr error
-	if deleteNM && connName != "" && !network.IsExternal(s.netMgr, connName) {
-		delErr = s.netMgr.DeleteConnectionProfile(connName)
+	if deleteNM && connName != "" {
+		delErr = s.deleteProfile(connName)
 	}
 
 	s.renderDashboard(w, nil, delErr)
+}
+
+// deleteProfile borra el perfil del sistema. Las VPN de aplicación no se tocan.
+// Si no se puede leer el sistema devuelve el error en vez de omitir el borrado en silencio.
+func (s *Server) deleteProfile(connName string) error {
+	if _, err := s.netMgr.IsConnectionActive(connName); err != nil {
+		return err
+	}
+	if network.IsExternal(s.netMgr, connName) {
+		return nil
+	}
+	return s.netMgr.DeleteConnectionProfile(connName)
 }
 
 // handleVPNReassign reasigna rutas y dominios de una VPN a otra y luego elimina la VPN de origen
@@ -302,11 +314,12 @@ func (s *Server) handleVPNReassign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var delErr error
 	if deleteNM && connName != "" {
-		_ = s.netMgr.DeleteConnectionProfile(connName)
+		delErr = s.deleteProfile(connName)
 	}
 
-	s.renderDashboardFragment(w, nil)
+	s.renderDashboard(w, nil, delErr)
 }
 
 // handleVPNItem maneja operaciones sobre /api/vpns/{id}
@@ -330,10 +343,11 @@ func (s *Server) handleVPNItem(w http.ResponseWriter, r *http.Request) {
 		}
 
 		_ = s.store.DeleteConnection(id)
+		var delErr error
 		if deleteNM && connName != "" {
-			_ = s.netMgr.DeleteConnectionProfile(connName)
+			delErr = s.deleteProfile(connName)
 		}
-		s.renderDashboardFragment(w, nil)
+		s.renderDashboard(w, nil, delErr)
 		return
 	}
 

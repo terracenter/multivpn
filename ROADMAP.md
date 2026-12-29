@@ -18,9 +18,9 @@
 - [x] WebUI local con SQLite, rutas y dominios por VPN.
 - [x] Blindaje de Default Gateway (split-tunneling estricto) sobre NetworkManager.
 - [ ] Soporte de Windows (WIP).
-  - [ ] Windows: agregar dominios e IP a una VPN, igual que en Linux.
-  - [ ] Windows: blindaje (split-tunneling): el usuario navega por su conexión local y solo las rutas declaradas van por la VPN.
-  - [ ] Windows: conectar y desconectar la VPN, donde sea posible.
+  - [x] Windows: agregar dominios e IP a una VPN, igual que en Linux. (solo VPN nativas; pendiente de prueba en Windows real)
+  - [x] Windows: blindaje (split-tunneling): el usuario navega por su conexión local y solo las rutas declaradas van por la VPN. (solo VPN nativas; pendiente de prueba en Windows real)
+  - [x] Windows: conectar y desconectar la VPN, donde sea posible. (solo VPN nativas; pendiente de prueba en Windows real)
 - [ ] Soporte de BSD (WIP).
 
 ## Fase 2 — Publicación y mejoras

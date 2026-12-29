@@ -167,6 +167,18 @@ func runCLIStatus(store *db.Storage, netMgr network.VPNProvider, version string)
 	}
 }
 
+// vpnsReadable avisa si no se puede leer el estado de las VPN: sin esa lectura,
+// --all las trataría como externas y no haría nada sin decirlo.
+func vpnsReadable(conns []models.Connection, netMgr network.VPNProvider) bool {
+	for _, c := range conns {
+		if _, err := netMgr.IsConnectionActive(c.Name); err != nil {
+			fmt.Printf("[ERROR] No se pudo leer el estado de las VPN: %v\n", err)
+			return false
+		}
+	}
+	return true
+}
+
 func runCLIUp(args []string, store *db.Storage, netMgr network.VPNProvider) {
 	if len(args) == 0 {
 		fmt.Println("Uso: multivpn up <nombre_vpn> | multivpn up --all")
@@ -175,6 +187,9 @@ func runCLIUp(args []string, store *db.Storage, netMgr network.VPNProvider) {
 
 	target := args[0]
 	conns, _ := store.GetConnections()
+	if target == "--all" && !vpnsReadable(conns, netMgr) {
+		return
+	}
 
 	for _, c := range conns {
 		if target == "--all" && network.IsExternal(netMgr, c.Name) {
@@ -215,13 +230,21 @@ func runCLIDown(args []string, store *db.Storage, netMgr network.VPNProvider) {
 	}
 
 	conns, _ := store.GetConnections()
+	if target == "--all" && !vpnsReadable(conns, netMgr) {
+		return
+	}
 	failed := false
 	for _, c := range conns {
 		if target == "--all" {
 			if network.IsExternal(netMgr, c.Name) {
 				continue
 			}
-			if active, _ := netMgr.IsConnectionActive(c.Name); !active {
+			active, err := netMgr.IsConnectionActive(c.Name)
+			if err != nil {
+				fmt.Printf("[ERROR] %s: %v\n", c.Name, err)
+				failed = true
+			}
+			if !active {
 				continue
 			}
 		} else if !strings.EqualFold(c.Name, target) {
@@ -245,6 +268,9 @@ func runCLIShield(args []string, store *db.Storage, netMgr network.VPNProvider) 
 	}
 
 	conns, _ := store.GetConnections()
+	if target == "--all" && !vpnsReadable(conns, netMgr) {
+		return
+	}
 	for _, c := range conns {
 		if target == "--all" && network.IsExternal(netMgr, c.Name) {
 			continue

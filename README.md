@@ -34,7 +34,7 @@ Desarrollado en **Go** como un binario estático único, sin dependencias extern
   - Si la base de datos no existe al iniciar, se inicializa y siembra automáticamente desde `~/.config/multivpn/vpn_data_dump.sql` si existe (ver `data/vpn_data_dump.example.sql` para el formato).
   - Auto-volcado en caliente a `~/.config/multivpn/vpn_data_dump.sql` como respaldo portable de tus datos (no se versiona).
   - Configuración opcional vía variables de entorno en `~/.config/multivpn/config.env`.
-- **🚀 Preparado para Multiplataforma:** Motor desacoplado por interfaz `VPNProvider` (Linux hoy, soporte nativo a Windows y BSD en desarrollo).
+- **🚀 Preparado para Multiplataforma:** Motor desacoplado por interfaz `VPNProvider` (Linux y Windows; BSD en desarrollo).
 
 ---
 
@@ -52,7 +52,12 @@ curl -fsSL https://raw.githubusercontent.com/terracenter/multivpn/main/install.s
 ### En Windows
 Descarga `multivpn.exe` directamente desde [GitHub Releases](https://github.com/terracenter/multivpn/releases) y ejecútalo en la terminal o PowerShell.
 
-En Windows, por ahora, MultiVPN **solo detecta y muestra**: qué VPN hay, si están conectadas y si se llevan todo el tráfico de internet (IPv4). No conecta, desconecta, blinda ni borra perfiles. En la página, usa el botón de escanear.
+MultiVPN detecta las VPN del equipo y muestra si están conectadas y si se llevan todo el tráfico de internet (IPv4). Usa el botón de escanear.
+
+- **VPN creadas en Configuración de Windows:** conectar, desconectar, blindar (se navega por la conexión local), agregar dominios e IP y borrar.
+- **VPN con programa propio (p. ej. Proton VPN):** solo se ven. Se conectan y configuran desde su programa.
+
+> Estas acciones se probaron con Windows simulado; falta validarlas en equipos reales.
 
 ---
 
