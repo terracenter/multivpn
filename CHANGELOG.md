@@ -13,6 +13,7 @@ El formato sigue Keep a Changelog y versionado SemVer cuando aplique.
 - Windows: conectar y desconectar las VPN creadas en Configuración de Windows (`rasdial`); las VPN de aplicación se controlan desde su programa.
 - Windows: shield VPNs created in Windows Settings (split tunneling), so browsing uses the local connection.
 - Windows: rutas e IPs de los dominios en las VPN creadas en Windows; al conectar se blinda la conexión.
+- Windows: borrar desde MultiVPN las VPN creadas en Configuración de Windows.
 - Encabezados SPDX `GPL-3.0-or-later` en todo el código Go.
 - `data/vpn_data_dump.example.sql` con datos ficticios como formato de ejemplo del volcado.
 

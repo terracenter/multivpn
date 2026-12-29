@@ -435,5 +435,11 @@ func (m *WindowsManager) rasdial(connName string, args ...string) error {
 	return nil
 }
 
-// DeleteConnectionProfile no borra nada en Windows.
-func (m *WindowsManager) DeleteConnectionProfile(string) error { return ErrWindowsReadOnly }
+// DeleteConnectionProfile borra una VPN creada en Windows. Las VPN de aplicación
+// se rechazan: solo su programa puede quitarlas.
+func (m *WindowsManager) DeleteConnectionProfile(connName string) error {
+	_, err := m.runNative(connName, func(scope string) string {
+		return "Remove-VpnConnection -Name $env:MV_NAME -Force" + scope
+	})
+	return err
+}
